@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Returns desk · Parcel & Co.</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>:root { --brand:#0a7261 }</style>
+  <script defer src="/display.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><b><i>◈</i> Parcel & Co.</b><span>Operations &nbsp; / &nbsp; Returns desk</span><small>● &nbsp; Online</small></header>
+  <main>
+    <div class="intro"><div><h1>Returns desk</h1><p id="subtitle"></p></div><button id="refresh">↻ Refresh</button></div>
+    <div id="metrics"></div>
+    <div class="grid">
+      <section><div class="toolbar"><strong>Work queue</strong><input type="search" id="search" placeholder="Search records" aria-label="Search records"></div>
+        <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+      </section>
+      <section class="detail">
+        <div class="tag" id="id"></div><h2 id="selected"></h2>
+        <form><label id="label" for="value"></label><input id="value" required>
+          <button id="submit"></button></form>
+        <output role="status"></output>
+        <h3>Activity</h3><div id="activity"></div>
+      </section>
+    </div>
+    <details><summary>Request log</summary><pre id="requests"></pre></details>
+  </main>
+</body>
+</html>

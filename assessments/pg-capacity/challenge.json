@@ -1,0 +1,406 @@
+{
+  "id": "pg-capacity",
+  "title": "Workshop waitlist",
+  "minutes": 90,
+  "brief": "After a group booking launch, seats sometimes vanish on cancellation. The live roster disagrees with occupancy and priority customers are skipped. Support needs a reproducible fix with audit evidence.",
+  "stack": "postgres",
+  "patches": [
+    {
+      "file": "src/main/resources/schema.sql",
+      "before": "b.status <> 'WAITING'",
+      "after": "b.status = 'CONFIRMED'",
+      "issue": "Withdrawn bookings occupy seats",
+      "why": "Count confirmed bookings only, including after a cancellation."
+    },
+    {
+      "file": "src/main/java/lab/persistence/RosterRepository.java",
+      "before": "ORDER BY queued_at, priority DESC, id",
+      "after": "ORDER BY priority DESC, queued_at, id",
+      "issue": "Priority customers are skipped",
+      "why": "Sort by priority before breaking ties by request time and id."
+    },
+    {
+      "file": "src/main/java/lab/service/BookingService.java",
+      "before": "if (!previous.status().equals(\"CANCELLED\"))",
+      "after": "if (previous.status().equals(\"CONFIRMED\"))",
+      "issue": "Queue withdrawal creates an extra seat",
+      "why": "Only an occupied seat can trigger a promotion."
+    },
+    {
+      "file": "src/ui/Roster.jsx",
+      "before": "[session.code,query]",
+      "after": "[session.bookings,query]",
+      "issue": "Roster stays stale after cancellation",
+      "why": "Recompute the filtered list when the server replaces the bookings array."
+    }
+  ],
+  "cases": [
+    {
+      "name": "First session",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/print"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "occupied": 2,
+            "waiting": 3
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Past cancellation",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/glass"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "occupied": 2
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Priority before signup time",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/print",
+            "body": {
+              "bookingId": 1
+            }
+          },
+          {
+            "path": "/api/bookings/4"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "changes": 2
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "status": "CONFIRMED"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Waitlist withdrawal",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/clay",
+            "body": {
+              "bookingId": 7
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "changes": 1,
+            "waiting": 1
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Live roster reflects cancellation",
+      "input": {
+        "ui": [
+          {
+            "click": "cancel-1"
+          }
+        ],
+        "read": [
+          "state-1"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "state-1": "CANCELLED"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Wrong workshop",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/clay",
+            "body": {
+              "bookingId": 2
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "wrong workshop"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "No queue after cancellation",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/glass",
+            "body": {
+              "bookingId": 10
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "occupied": 1,
+            "waiting": 0
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Priority in second workshop",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/clay",
+            "body": {
+              "bookingId": 6
+            }
+          },
+          {
+            "path": "/api/bookings/8"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "changes": 2
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "status": "CONFIRMED"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Withdrawing top priority",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/print",
+            "body": {
+              "bookingId": 4
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "changes": 1,
+            "waiting": 2
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Second room updates live",
+      "input": {
+        "ui": [
+          {
+            "select": "workshop",
+            "value": "clay"
+          },
+          {
+            "click": "cancel-6"
+          }
+        ],
+        "read": [
+          "state-6"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "state-6": "CANCELLED"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "End-to-end promotion",
+      "input": {
+        "ui": [
+          {
+            "click": "cancel-2"
+          }
+        ],
+        "read": [
+          "state-4",
+          "occupancy",
+          "waiting"
+        ],
+        "requests": [
+          {
+            "path": "/api/bookings/2"
+          },
+          {
+            "path": "/api/bookings/4"
+          }
+        ]
+      },
+      "expected": {
+        "view": {
+          "state-4": "CONFIRMED",
+          "occupancy": "2 / 2",
+          "waiting": "2"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "status": "CANCELLED"
+            }
+          },
+          {
+            "status": 200,
+            "body": {
+              "status": "CONFIRMED"
+            }
+          }
+        ]
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "No duplicate audit",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/workshops/print",
+            "body": {
+              "bookingId": 1
+            }
+          },
+          {
+            "path": "/api/workshops/print",
+            "body": {
+              "bookingId": 1
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "changes": 2
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "changes": 2
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Missing booking",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bookings/90"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 404,
+          "body": {
+            "error": "unknown booking"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Initial roster count",
+      "input": {
+        "ui": [],
+        "read": [
+          "waiting"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "waiting": "3"
+        },
+        "responses": []
+      },
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

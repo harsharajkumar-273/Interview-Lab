@@ -1,0 +1,513 @@
+{
+  "id": "warehouse",
+  "title": "Warehouse transfers",
+  "minutes": 60,
+  "brief": "Nightly reconciliation found missing stock after rejected multi-line transfers. Inventory occasionally exceeds the receiving bin capacity.",
+  "patches": [
+    {
+      "file": "src/index.js",
+      "before": "  const staged = current;",
+      "after": "  const staged = { ...current };",
+      "issue": "Rejected batches change stock",
+      "why": "Stage writes in independent balances."
+    },
+    {
+      "file": "src/services/transfer.js",
+      "before": "  if (!Object.hasOwn(bins, from) || !Object.hasOwn(bins, to)) return false;",
+      "after": "  if (from === to || !Object.hasOwn(bins, from) || !Object.hasOwn(bins, to)) return false;",
+      "issue": "Same-bin movements count as transfers",
+      "why": "Reject self moves before applying balances."
+    },
+    {
+      "file": "src/domain/limits.js",
+      "before": "  return available >= units && units <= capacity;",
+      "after": "  return available >= units && used + units <= capacity;",
+      "issue": "Receiving bins overflow",
+      "why": "Capacity is shared with existing inventory."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Basic move",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": true,
+        "balances": {
+          "a": 7,
+          "b": 4,
+          "c": 0
+        }
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Over capacity",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            4
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Rejected batch",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "c",
+            2
+          ],
+          [
+            "c",
+            "a",
+            5
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Same bin",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "a",
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Missing destination",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "x",
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Full destination",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            3
+          ]
+        ]
+      },
+      "expected": {
+        "committed": true,
+        "balances": {
+          "a": 5,
+          "b": 6,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Sequential overflow",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            2
+          ],
+          [
+            "a",
+            "b",
+            2
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Rollback unknown",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            1
+          ],
+          [
+            "a",
+            "x",
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Repeated self",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "b",
+            "b",
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Negative transfer",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "b",
+            "a",
+            -1
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Use incoming units",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "c",
+            3
+          ],
+          [
+            "c",
+            "b",
+            3
+          ]
+        ]
+      },
+      "expected": {
+        "committed": true,
+        "balances": {
+          "a": 5,
+          "b": 6,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Fractional units",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": [
+          [
+            "a",
+            "b",
+            1.5
+          ]
+        ]
+      },
+      "expected": {
+        "committed": false,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Empty batch",
+      "input": {
+        "bins": {
+          "a": [
+            8,
+            10
+          ],
+          "b": [
+            3,
+            6
+          ],
+          "c": [
+            0,
+            5
+          ]
+        },
+        "batch": []
+      },
+      "expected": {
+        "committed": true,
+        "balances": {
+          "a": 8,
+          "b": 3,
+          "c": 0
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

@@ -1,0 +1,77 @@
+[
+  {
+    "name": "Regular month",
+    "input": {
+      "start": "2025-03-10",
+      "anchor": 10,
+      "today": "2025-03-11",
+      "cancel": null,
+      "fee": 1000
+    },
+    "expected": {
+      "active": true,
+      "next": "2025-04-10",
+      "refund": 0
+    }
+  },
+  {
+    "name": "Leap year",
+    "input": {
+      "start": "2024-01-31",
+      "anchor": 31,
+      "today": "2024-02-14",
+      "cancel": null,
+      "fee": 1000
+    },
+    "expected": {
+      "active": true,
+      "next": "2024-02-29",
+      "refund": 0
+    }
+  },
+  {
+    "name": "End of access",
+    "input": {
+      "start": "2025-01-01",
+      "anchor": 1,
+      "today": "2025-02-01",
+      "cancel": null,
+      "fee": 1000
+    },
+    "expected": {
+      "active": false,
+      "next": "2025-02-01",
+      "refund": 0
+    }
+  },
+  {
+    "name": "Partial credit",
+    "input": {
+      "start": "2025-04-01",
+      "anchor": 1,
+      "today": "2025-04-10",
+      "cancel": "2025-04-16",
+      "fee": 1000
+    },
+    "expected": {
+      "active": true,
+      "next": "2025-05-01",
+      "refund": 500
+    }
+  },
+  {
+    "name": "December renewal",
+    "input": {
+      "start": "2025-12-25",
+      "anchor": 25,
+      "today": "2025-12-27",
+      "cancel": null,
+      "fee": 1000
+    },
+    "expected": {
+      "active": true,
+      "next": "2026-01-25",
+      "refund": 0
+    }
+  }
+]

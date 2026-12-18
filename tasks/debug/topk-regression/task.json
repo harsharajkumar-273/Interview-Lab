@@ -1,0 +1,65 @@
+{
+  "id": "topk-regression",
+  "round": "debug",
+  "title": "Debug: Top-K Regression With an AI Assistant",
+  "subtitle": "A stream aggregator shipped last sprint and the ranking numbers stopped matching the ledger",
+  "difficulty": "L4",
+  "timeBudgetMin": 45,
+  "languages": [
+    "python",
+    "js",
+    "java",
+    "cpp"
+  ],
+  "tags": [
+    "debugging",
+    "regression",
+    "ai-assisted",
+    "determinism"
+  ],
+  "companies": [
+    "Meta",
+    "Google",
+    "Amazon"
+  ],
+  "accent": "debugging",
+  "brief": "A working Top-K stream aggregator was refactored last sprint. Some tests now fail and nobody knows why. Fix the implementation without rewriting the contract, and use the AI assistant deliberately rather than letting it write the fix for you.",
+  "visibleCases": 3,
+  "hints": [
+    "Run the suite first and read the failures as a group: which ones share a cause?",
+    "Compare the failing outputs with the contract in the spec. Is the order wrong, the count wrong, or the selection wrong?",
+    "Two defects explain every failure. One is in how many rows come back; the other is in how ties are ordered.",
+    "A fix without a regression test is not a fix. Name the test that fails before your change and passes after."
+  ],
+  "followUps": [
+    "Which defect explains the largest number of failures, and how did you establish that?",
+    "Why did the tie-break defect survive code review? What would have caught it?",
+    "If you had to prevent this class of bug permanently, what would you change in the process?",
+    "You used the assistant for something - was that the right call, and what did you verify yourself?"
+  ],
+  "evaluationFocus": [
+    "Reads failures as evidence and forms a hypothesis before editing",
+    "Separates the two root causes instead of patching symptoms",
+    "Uses the AI assistant for orientation and verification, not for the answer",
+    "Keeps the contract intact while fixing internals",
+    "Names the regression test that locks the fix"
+  ],
+  "clarifications": [
+    {
+      "q": "Is the contract (the ops and their guarantees) correct?",
+      "a": "Yes. The spec is the source of truth; only the implementation is suspect."
+    },
+    {
+      "q": "Can I rewrite the aggregator from scratch?",
+      "a": "You may, but a rewrite hides whether you found the cause. Fix forward if you can."
+    },
+    {
+      "q": "How many defects are there?",
+      "a": "At least two. Assume every failure traces to one of them unless you prove otherwise."
+    },
+    {
+      "q": "May I use the assistant to write the fix?",
+      "a": "You may ask it anything, but you own the change: you must be able to explain every line you keep."
+    }
+  ]
+}

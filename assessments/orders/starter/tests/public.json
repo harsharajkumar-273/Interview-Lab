@@ -1,0 +1,166 @@
+[
+  {
+    "name": "New order",
+    "input": [
+      [
+        "a",
+        "k",
+        1,
+        10
+      ]
+    ],
+    "expected": {
+      "responses": [
+        {
+          "id": "ch_1",
+          "order": 1,
+          "cents": 10
+        }
+      ],
+      "charges": [
+        {
+          "id": "ch_1",
+          "shop": "a",
+          "order": 1,
+          "cents": 10
+        }
+      ]
+    }
+  },
+  {
+    "name": "Retry",
+    "input": [
+      [
+        "a",
+        "k",
+        1,
+        10
+      ],
+      [
+        "a",
+        "k",
+        1,
+        10
+      ]
+    ],
+    "expected": {
+      "responses": [
+        {
+          "id": "ch_1",
+          "order": 1,
+          "cents": 10
+        },
+        {
+          "id": "ch_1",
+          "order": 1,
+          "cents": 10
+        }
+      ],
+      "charges": [
+        {
+          "id": "ch_1",
+          "shop": "a",
+          "order": 1,
+          "cents": 10
+        }
+      ]
+    }
+  },
+  {
+    "name": "Another shop",
+    "input": [
+      [
+        "a",
+        "k",
+        1,
+        10
+      ],
+      [
+        "b",
+        "k",
+        2,
+        15
+      ]
+    ],
+    "expected": {
+      "responses": [
+        {
+          "id": "ch_1",
+          "order": 1,
+          "cents": 10
+        },
+        {
+          "id": "ch_2",
+          "order": 2,
+          "cents": 15
+        }
+      ],
+      "charges": [
+        {
+          "id": "ch_1",
+          "shop": "a",
+          "order": 1,
+          "cents": 10
+        },
+        {
+          "id": "ch_2",
+          "shop": "b",
+          "order": 2,
+          "cents": 15
+        }
+      ]
+    }
+  },
+  {
+    "name": "Changed cents",
+    "input": [
+      [
+        "a",
+        "k",
+        1,
+        10
+      ],
+      [
+        "a",
+        "k",
+        1,
+        11
+      ]
+    ],
+    "expected": {
+      "responses": [
+        {
+          "id": "ch_1",
+          "order": 1,
+          "cents": 10
+        },
+        "conflict"
+      ],
+      "charges": [
+        {
+          "id": "ch_1",
+          "shop": "a",
+          "order": 1,
+          "cents": 10
+        }
+      ]
+    }
+  },
+  {
+    "name": "Free order",
+    "input": [
+      [
+        "a",
+        "p",
+        1,
+        0
+      ]
+    ],
+    "expected": {
+      "responses": [
+        "invalid"
+      ],
+      "charges": []
+    }
+  }
+]

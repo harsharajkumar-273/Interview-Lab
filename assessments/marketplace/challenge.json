@@ -1,0 +1,1013 @@
+{
+  "id": "marketplace",
+  "title": "Marketplace storefront",
+  "minutes": 75,
+  "brief": "The seller service shipped API v2. The product page now shows incorrect prices, unavailable listings and stale product cards after switching stores. Trace the response through both layers.",
+  "patches": [
+    {
+      "file": "src/server/presenter.js",
+      "before": "    available_units: stock",
+      "after": "    available_units: Math.max(0, stock - reserved)",
+      "issue": "Held units are still available",
+      "why": "Subtract reservations and floor at zero."
+    },
+    {
+      "file": "src/web/client.js",
+      "before": "    const key = id;",
+      "after": "    const key = JSON.stringify([store, id]);",
+      "issue": "Switching stores shows stale cards",
+      "why": "Include merchant identity in the cache key."
+    },
+    {
+      "file": "src/web/currency.js",
+      "before": "module.exports = cents => '$' + Math.floor(cents / 100).toFixed(2);",
+      "after": "module.exports = cents => '$' + (cents / 100).toFixed(2);",
+      "issue": "Cards lose fractional dollars",
+      "why": "Preserve cents through formatting."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Basic card",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            1
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 1,
+              "unit_price_cents": 200,
+              "available_units": 2
+            }
+          },
+          "card": {
+            "price": "$2.00",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Cents display",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            2
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 2,
+              "unit_price_cents": 199,
+              "available_units": 3
+            }
+          },
+          "card": {
+            "price": "$1.99",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "All held",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            3
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 3,
+              "unit_price_cents": 500,
+              "available_units": 0
+            }
+          },
+          "card": {
+            "price": "$5.00",
+            "canBuy": false
+          }
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Switch storefront",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            1
+          ],
+          [
+            "b",
+            1
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 1,
+              "unit_price_cents": 200,
+              "available_units": 2
+            }
+          },
+          "card": {
+            "price": "$2.00",
+            "canBuy": true
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 1,
+              "unit_price_cents": 300,
+              "available_units": 1
+            }
+          },
+          "card": {
+            "price": "$3.00",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Missing product",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            8
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 404
+          },
+          "card": null
+        }
+      ],
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Oversubscribed",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "b",
+            2
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 2,
+              "unit_price_cents": 7,
+              "available_units": 0
+            }
+          },
+          "card": {
+            "price": "$0.07",
+            "canBuy": false
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Partial reservation",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "b",
+            4
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 4,
+              "unit_price_cents": 500,
+              "available_units": 4
+            }
+          },
+          "card": {
+            "price": "$5.00",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Missing then valid",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            4
+          ],
+          [
+            "b",
+            4
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 404
+          },
+          "card": null
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 4,
+              "unit_price_cents": 500,
+              "available_units": 4
+            }
+          },
+          "card": {
+            "price": "$5.00",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Cache replay",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "b",
+            1
+          ],
+          [
+            "b",
+            1
+          ],
+          [
+            "a",
+            1
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 1,
+              "unit_price_cents": 300,
+              "available_units": 1
+            }
+          },
+          "card": {
+            "price": "$3.00",
+            "canBuy": true
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 1,
+              "unit_price_cents": 300,
+              "available_units": 1
+            }
+          },
+          "card": {
+            "price": "$3.00",
+            "canBuy": true
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 1,
+              "unit_price_cents": 200,
+              "available_units": 2
+            }
+          },
+          "card": {
+            "price": "$2.00",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Low price",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "b",
+            2
+          ],
+          [
+            "a",
+            2
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "b",
+              "id": 2,
+              "unit_price_cents": 7,
+              "available_units": 0
+            }
+          },
+          "card": {
+            "price": "$0.07",
+            "canBuy": false
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 2,
+              "unit_price_cents": 199,
+              "available_units": 3
+            }
+          },
+          "card": {
+            "price": "$1.99",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Round trip",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": [
+          [
+            "a",
+            2
+          ],
+          [
+            "a",
+            1
+          ],
+          [
+            "a",
+            2
+          ]
+        ]
+      },
+      "expected": [
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 2,
+              "unit_price_cents": 199,
+              "available_units": 3
+            }
+          },
+          "card": {
+            "price": "$1.99",
+            "canBuy": true
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 1,
+              "unit_price_cents": 200,
+              "available_units": 2
+            }
+          },
+          "card": {
+            "price": "$2.00",
+            "canBuy": true
+          }
+        },
+        {
+          "response": {
+            "status": 200,
+            "body": {
+              "store": "a",
+              "id": 2,
+              "unit_price_cents": 199,
+              "available_units": 3
+            }
+          },
+          "card": {
+            "price": "$1.99",
+            "canBuy": true
+          }
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "No visits",
+      "input": {
+        "listings": [
+          [
+            "a",
+            1,
+            200,
+            2,
+            0
+          ],
+          [
+            "a",
+            2,
+            199,
+            3,
+            0
+          ],
+          [
+            "a",
+            3,
+            500,
+            3,
+            3
+          ],
+          [
+            "b",
+            1,
+            300,
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            7,
+            1,
+            3
+          ],
+          [
+            "b",
+            4,
+            500,
+            7,
+            3
+          ]
+        ],
+        "visits": []
+      },
+      "expected": [],
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

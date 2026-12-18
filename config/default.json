@@ -1,0 +1,194 @@
+{
+  "llm": {
+    "provider": "gemini",
+    "temperature": 0.35,
+    "maxOutputTokens": 2048,
+    "timeoutMs": 120000,
+    "retries": 2,
+    "models": {
+      "gemini": {
+        "fast": "gemini-2.5-flash",
+        "strong": "gemini-2.5-pro"
+      },
+      "openai": {
+        "fast": "gpt-4.1-mini",
+        "strong": "gpt-4.1"
+      },
+      "anthropic": {
+        "fast": "claude-sonnet-4-5",
+        "strong": "claude-sonnet-4-5"
+      },
+      "mistral": {
+        "fast": "mistral-small-latest",
+        "strong": "mistral-large-latest"
+      },
+      "mock": {
+        "fast": "mock-fast",
+        "strong": "mock-strong"
+      }
+    },
+    "minIntervalMs": 350,
+    "fallbacks": {
+      "gemini": {
+        "fast": [
+          "gemini-2.5-flash",
+          "gemini-3.5-flash-lite",
+          "gemini-3.8-flash",
+          "gemini-2.0-flash"
+        ],
+        "strong": [
+          "gemini-2.5-pro",
+          "gemini-3.1-pro-preview",
+          "gemini-2.5-flash"
+        ]
+      },
+      "openai": {
+        "fast": [
+          "gpt-4.1-mini",
+          "gpt-4o-mini"
+        ],
+        "strong": [
+          "gpt-4.1",
+          "gpt-4o"
+        ]
+      },
+      "anthropic": {
+        "fast": [
+          "claude-sonnet-4-5",
+          "claude-3-5-haiku-latest"
+        ],
+        "strong": [
+          "claude-sonnet-4-5",
+          "claude-opus-4-1"
+        ]
+      },
+      "mistral": {
+        "fast": [
+          "mistral-small-latest"
+        ],
+        "strong": [
+          "mistral-large-latest",
+          "mistral-medium-latest"
+        ]
+      }
+    }
+  },
+  "runner": {
+    "caseTimeoutMs": 20000,
+    "compileTimeoutMs": 120000,
+    "concurrencyWallClockMs": 30000
+  },
+  "interview": {
+    "maxHints": 3,
+    "hintPenalty": 0.4,
+    "clarificationBudget": 6,
+    "transcriptTurnsForContext": 24,
+    "levelCalibration": {
+      "entry": {
+        "hintPenalty": 0.25,
+        "verdicts": [
+          {
+            "min": 4.0,
+            "verdict": "Strong Hire"
+          },
+          {
+            "min": 3.2,
+            "verdict": "Hire"
+          },
+          {
+            "min": 2.6,
+            "verdict": "Lean Hire"
+          },
+          {
+            "min": 0,
+            "verdict": "No Hire"
+          }
+        ]
+      },
+      "mid": {
+        "hintPenalty": 0.4
+      },
+      "senior": {
+        "hintPenalty": 0.5
+      }
+    }
+  },
+  "rubric": {
+    "dimensions": [
+      {
+        "id": "problem_framing",
+        "label": "Problem framing & clarification",
+        "weight": 0.12
+      },
+      {
+        "id": "correctness",
+        "label": "Correctness & test coverage",
+        "weight": 0.28
+      },
+      {
+        "id": "code_quality",
+        "label": "Code quality & maintainability",
+        "weight": 0.16
+      },
+      {
+        "id": "systems_thinking",
+        "label": "Systems thinking & tradeoffs",
+        "weight": 0.16
+      },
+      {
+        "id": "testing_debugging",
+        "label": "Testing & debugging discipline",
+        "weight": 0.13
+      },
+      {
+        "id": "communication",
+        "label": "Communication & ownership",
+        "weight": 0.15
+      }
+    ],
+    "verdicts": [
+      {
+        "min": 4.2,
+        "verdict": "Strong Hire"
+      },
+      {
+        "min": 3.5,
+        "verdict": "Hire"
+      },
+      {
+        "min": 2.8,
+        "verdict": "Lean Hire"
+      },
+      {
+        "min": 0,
+        "verdict": "No Hire"
+      }
+    ],
+    "byLevel": {
+      "entry": {
+        "problem_framing": 0.2,
+        "correctness": 0.22,
+        "code_quality": 0.12,
+        "systems_thinking": 0.14,
+        "testing_debugging": 0.1,
+        "communication": 0.22
+      },
+      "mid": {
+        "problem_framing": 0.14,
+        "correctness": 0.26,
+        "code_quality": 0.16,
+        "systems_thinking": 0.16,
+        "testing_debugging": 0.12,
+        "communication": 0.16
+      },
+      "senior": {
+        "problem_framing": 0.1,
+        "correctness": 0.26,
+        "code_quality": 0.14,
+        "systems_thinking": 0.22,
+        "testing_debugging": 0.13,
+        "communication": 0.15
+      }
+    }
+  }
+}

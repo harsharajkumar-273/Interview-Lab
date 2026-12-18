@@ -1,0 +1,132 @@
+[
+  {
+    "name": "First session",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/workshops/print"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "occupied": 2,
+          "waiting": 3
+        }
+      }
+    ]
+  },
+  {
+    "name": "Past cancellation",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/workshops/glass"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "occupied": 2
+        }
+      }
+    ]
+  },
+  {
+    "name": "Priority before signup time",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/workshops/print",
+          "body": {
+            "bookingId": 1
+          }
+        },
+        {
+          "path": "/api/bookings/4"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "changes": 2
+        }
+      },
+      {
+        "status": 200,
+        "body": {
+          "status": "CONFIRMED"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Waitlist withdrawal",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/workshops/clay",
+          "body": {
+            "bookingId": 7
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "changes": 1,
+          "waiting": 1
+        }
+      }
+    ]
+  },
+  {
+    "name": "Live roster reflects cancellation",
+    "input": {
+      "ui": [
+        {
+          "click": "cancel-1"
+        }
+      ],
+      "read": [
+        "state-1"
+      ],
+      "requests": []
+    },
+    "expected": {
+      "view": {
+        "state-1": "CANCELLED"
+      },
+      "responses": []
+    }
+  },
+  {
+    "name": "Wrong workshop",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/workshops/clay",
+          "body": {
+            "bookingId": 2
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 409,
+        "body": {
+          "error": "wrong workshop"
+        }
+      }
+    ]
+  }
+]

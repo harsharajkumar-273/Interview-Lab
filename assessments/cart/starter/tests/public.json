@@ -1,0 +1,135 @@
+[
+  {
+    "name": "Single item",
+    "input": {
+      "prices": {
+        "a": 150,
+        "b": 299
+      },
+      "requests": [
+        [
+          "ADD",
+          "a",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "accepted": [
+        true
+      ],
+      "quantities": {
+        "a": 1
+      },
+      "total": 150
+    }
+  },
+  {
+    "name": "Add twice",
+    "input": {
+      "prices": {
+        "a": 150,
+        "b": 299
+      },
+      "requests": [
+        [
+          "ADD",
+          "a",
+          1
+        ],
+        [
+          "ADD",
+          "a",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "accepted": [
+        true,
+        true
+      ],
+      "quantities": {
+        "a": 2
+      },
+      "total": 300
+    }
+  },
+  {
+    "name": "Remove item",
+    "input": {
+      "prices": {
+        "a": 150,
+        "b": 299
+      },
+      "requests": [
+        [
+          "ADD",
+          "b",
+          1
+        ],
+        [
+          "SET",
+          "b",
+          0
+        ]
+      ]
+    },
+    "expected": {
+      "accepted": [
+        true,
+        true
+      ],
+      "quantities": {},
+      "total": 0
+    }
+  },
+  {
+    "name": "Bulk line",
+    "input": {
+      "prices": {
+        "a": 150,
+        "b": 299
+      },
+      "requests": [
+        [
+          "SET",
+          "a",
+          3
+        ]
+      ]
+    },
+    "expected": {
+      "accepted": [
+        true
+      ],
+      "quantities": {
+        "a": 3
+      },
+      "total": 450
+    }
+  },
+  {
+    "name": "Unknown product",
+    "input": {
+      "prices": {
+        "a": 150,
+        "b": 299
+      },
+      "requests": [
+        [
+          "ADD",
+          "z",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "accepted": [
+        false
+      ],
+      "quantities": {},
+      "total": 0
+    }
+  }
+]

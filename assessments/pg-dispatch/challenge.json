@@ -1,0 +1,466 @@
+{
+  "id": "pg-dispatch",
+  "title": "Carrier dispatch",
+  "minutes": 90,
+  "brief": "The station board shows late scans as current, drivers occasionally overwrite newer handoffs, and dispatchers report that filtering the board can update a different package.",
+  "stack": "postgres",
+  "patches": [
+    {
+      "file": "src/main/resources/schema.sql",
+      "before": "ORDER BY p.code, s.id DESC",
+      "after": "ORDER BY p.code, s.minute DESC, s.id DESC",
+      "issue": "Delayed scans undo completed routes",
+      "why": "Order by event time with a deterministic sequence tie breaker."
+    },
+    {
+      "file": "src/main/java/lab/service/ScanService.java",
+      "before": "version > current.version()",
+      "after": "version != current.version()",
+      "issue": "Old scanner sessions overwrite a handoff",
+      "why": "Reject both older and newer versions while holding the row lock."
+    },
+    {
+      "file": "src/ui/App.jsx",
+      "before": "setSelected(parcels[index].code)",
+      "after": "setSelected(row.code)",
+      "issue": "Filtered board selects the wrong package",
+      "why": "Use stable identity from the filtered row."
+    },
+    {
+      "file": "src/ui/ScanPanel.jsx",
+      "before": "version:parcel.version ? parcel.version + 1 : 0",
+      "after": "version:parcel.version",
+      "issue": "Second scan sends an incorrect revision",
+      "why": "Send the last confirmed revision on each request."
+    }
+  ],
+  "cases": [
+    {
+      "name": "First scan",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX10"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "status": "IN_TRANSIT",
+            "version": 0
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Backfilled scan",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX30"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "status": "OUT_FOR_DELIVERY",
+            "minute": 540
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Two tabs",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX10",
+            "body": {
+              "status": "OUT_FOR_DELIVERY",
+              "minute": 510,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/parcels/LX10",
+            "body": {
+              "status": "DELIVERED",
+              "minute": 600,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "version": 1
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "stale revision"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Filter and select Portland",
+      "input": {
+        "ui": [
+          {
+            "select": "depot",
+            "value": "PDX"
+          },
+          {
+            "click": "pick-LX20"
+          }
+        ],
+        "read": [
+          "selected"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "selected": "LX20"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Submit a follow-up scan",
+      "input": {
+        "ui": [
+          {
+            "click": "advance"
+          },
+          {
+            "click": "advance"
+          }
+        ],
+        "read": [
+          "status-LX10"
+        ],
+        "requests": [
+          {
+            "path": "/api/parcels/LX10"
+          }
+        ]
+      },
+      "expected": {
+        "view": {
+          "status-LX10": "DELIVERED"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "version": 2
+            }
+          }
+        ]
+      },
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Invalid timestamp",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX10",
+            "body": {
+              "status": "OUT_FOR_DELIVERY",
+              "minute": 1600,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 400,
+          "body": {
+            "error": "invalid minute"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Terminal delivery",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX40"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "status": "DELIVERED",
+            "minute": 550
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Stale delivery leaves state intact",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX20",
+            "body": {
+              "status": "OUT_FOR_DELIVERY",
+              "minute": 511,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/parcels/LX20",
+            "body": {
+              "status": "DELIVERED",
+              "minute": 550,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/parcels/LX20"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "version": 1
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "stale revision"
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "version": 1
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Selecting Seattle route",
+      "input": {
+        "ui": [
+          {
+            "select": "depot",
+            "value": "SEA"
+          },
+          {
+            "click": "pick-LX50"
+          }
+        ],
+        "read": [
+          "selected"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "selected": "LX50"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Two scans after refresh",
+      "input": {
+        "ui": [
+          {
+            "click": "pick-LX20"
+          },
+          {
+            "click": "advance"
+          },
+          {
+            "reload": true
+          },
+          {
+            "click": "pick-LX20"
+          },
+          {
+            "click": "advance"
+          }
+        ],
+        "read": [
+          "status-LX20"
+        ],
+        "requests": [
+          {
+            "path": "/api/parcels/LX20"
+          }
+        ]
+      },
+      "expected": {
+        "view": {
+          "status-LX20": "DELIVERED"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "version": 2
+            }
+          }
+        ]
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Filtered scan is durable",
+      "input": {
+        "ui": [
+          {
+            "select": "depot",
+            "value": "PDX"
+          },
+          {
+            "click": "pick-LX20"
+          },
+          {
+            "click": "advance"
+          },
+          {
+            "reload": true
+          }
+        ],
+        "read": [
+          "status-LX20"
+        ],
+        "requests": [
+          {
+            "path": "/api/parcels/LX10"
+          }
+        ]
+      },
+      "expected": {
+        "view": {
+          "status-LX20": "OUT_FOR_DELIVERY"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "version": 0
+            }
+          }
+        ]
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Older event rejected",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX50",
+            "body": {
+              "status": "DELIVERED",
+              "minute": 390,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "late scan"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "No delivery skip",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX10",
+            "body": {
+              "status": "DELIVERED",
+              "minute": 490,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "invalid handoff"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Same minute correction",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/parcels/LX50",
+            "body": {
+              "status": "DELIVERED",
+              "minute": 500,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "status": "DELIVERED",
+            "version": 1
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

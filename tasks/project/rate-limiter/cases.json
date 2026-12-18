@@ -1,0 +1,1066 @@
+{
+  "version": 1,
+  "note": "Behavioural suite: exact token arithmetic on an injected clock, eviction points, and two concurrency invariants. No wall-clock assumptions and no literals that depend on an implementation choice.",
+  "cases": [
+    {
+      "id": "burst-up-to-capacity",
+      "name": "A fresh bucket spends exactly capacity, then refuses",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "api",
+            "capacity": 5,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "api",
+            "tokens": 3
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 2
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "api",
+            "tokens": 2
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "api"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "fractional-refill",
+      "name": "Half a token per second banks the fraction: 1000+500+500 ms buys one token",
+      "visible": true,
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "frac",
+            "capacity": 2,
+            "refillPerSecond": 0.5
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "frac",
+            "tokens": 2
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 1000
+          },
+          "expect": {
+            "nowMs": 1000
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "frac"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 1000
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 500
+          },
+          "expect": {
+            "nowMs": 1500
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "frac"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 500
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 500
+          },
+          "expect": {
+            "nowMs": 2000
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "frac"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "refill-capped-at-capacity",
+      "name": "A long idle period refills to capacity, never beyond it",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "cap",
+            "capacity": 4,
+            "refillPerSecond": 2
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cap",
+            "tokens": 4
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 10000
+          },
+          "expect": {
+            "nowMs": 10000
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cap",
+            "tokens": 4
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cap"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 500
+          }
+        }
+      ]
+    },
+    {
+      "id": "no-refill-without-clock",
+      "name": "A 1M token/s bucket grants nothing until the injected clock moves",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "wall",
+            "capacity": 100,
+            "refillPerSecond": 1000000
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "wall",
+            "tokens": 100
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "wall"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "logical-clock",
+      "name": "advance_clock is additive and _state reports the same reading",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 1000
+          },
+          "expect": {
+            "nowMs": 1000
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 250
+          },
+          "expect": {
+            "nowMs": 1250
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 0
+          },
+          "expect": {
+            "nowMs": 1250
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "never"
+          },
+          "expect": {
+            "key": "never",
+            "configured": false,
+            "tracked": false,
+            "capacity": 10,
+            "refillPerSecond": 1,
+            "remaining": 10,
+            "nowMs": 1250
+          }
+        }
+      ]
+    },
+    {
+      "id": "retry-after-hint",
+      "name": "retryAfterMs is the correct ceiling and honouring it succeeds",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "hint",
+            "capacity": 2,
+            "refillPerSecond": 0.3
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "hint",
+            "tokens": 2
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "hint"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 3334
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 3334
+          },
+          "expect": {
+            "nowMs": 3334
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "hint"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "per-key-isolation",
+      "name": "Draining one key never touches another",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "a",
+            "capacity": 2,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "configure",
+          "args": {
+            "key": "b",
+            "capacity": 2,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "a",
+            "tokens": 2
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 1
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [
+              "a",
+              "b"
+            ],
+            "configured": 2,
+            "tracked": [
+              "a",
+              "b"
+            ],
+            "remaining": {
+              "a": 0,
+              "b": 1
+            }
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "key": "a",
+            "configured": true,
+            "tracked": true,
+            "capacity": 2,
+            "refillPerSecond": 0,
+            "remaining": 0,
+            "nowMs": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-policy-for-unconfigured-key",
+      "name": "An unconfigured key falls back to the documented default policy",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "_state",
+          "args": {
+            "key": "ghost"
+          },
+          "expect": {
+            "key": "ghost",
+            "configured": false,
+            "tracked": false,
+            "capacity": 10,
+            "refillPerSecond": 1,
+            "remaining": 10,
+            "nowMs": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "ghost",
+            "tokens": 10
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "ghost"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0,
+            "retryAfterMs": 1000
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [],
+            "configured": 0,
+            "tracked": [
+              "ghost"
+            ],
+            "remaining": {
+              "ghost": 0
+            }
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "ghost"
+          },
+          "expect": {
+            "key": "ghost",
+            "configured": false,
+            "tracked": true,
+            "capacity": 10,
+            "refillPerSecond": 1,
+            "remaining": 0,
+            "nowMs": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "validation-capacity",
+      "name": "A capacity below 1 is rejected and names capacity",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {
+        "key": "bad",
+        "capacity": 0,
+        "refillPerSecond": 1
+      },
+      "expectError": "capacity"
+    },
+    {
+      "id": "validation-refill-rate",
+      "name": "A negative refill rate is rejected and names refillPerSecond",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {
+        "key": "bad",
+        "capacity": 1,
+        "refillPerSecond": -1
+      },
+      "expectError": "refillPerSecond"
+    },
+    {
+      "id": "validation-key",
+      "name": "A blank key is rejected and names key",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {
+        "key": "   ",
+        "capacity": 1,
+        "refillPerSecond": 1
+      },
+      "expectError": "key"
+    },
+    {
+      "id": "validation-tokens",
+      "name": "Token counts outside [1, capacity] are rejected and spend nothing",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "v",
+            "capacity": 4,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "v",
+            "tokens": 0
+          },
+          "expectError": "tokens"
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "v",
+            "tokens": 9
+          },
+          "expectError": "tokens"
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "v",
+            "tokens": -1
+          },
+          "expectError": "tokens"
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "v"
+          },
+          "expect": {
+            "key": "v",
+            "configured": true,
+            "tracked": false,
+            "capacity": 4,
+            "refillPerSecond": 0,
+            "remaining": 4,
+            "nowMs": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "validation-clock",
+      "name": "A negative clock advance is rejected and names ms",
+      "weight": 1,
+      "mode": "call",
+      "op": "advance_clock",
+      "args": {
+        "ms": -1
+      },
+      "expectError": "ms"
+    },
+    {
+      "id": "failed-configure-leaves-no-state",
+      "name": "A rejected configure leaves no policy, no bucket and no counter movement",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "z",
+            "capacity": 0,
+            "refillPerSecond": 1
+          },
+          "expectError": "capacity"
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "z"
+          },
+          "expect": {
+            "key": "z",
+            "configured": false,
+            "tracked": false,
+            "capacity": 10,
+            "refillPerSecond": 1,
+            "remaining": 10,
+            "nowMs": 0
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 0,
+            "allowed": 0,
+            "rejected": 0,
+            "grantedTokens": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "idle-eviction-lossless",
+      "name": "A full bucket is dropped exactly at the idle TTL without changing behaviour",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "idle",
+            "capacity": 1,
+            "refillPerSecond": 1
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "idle"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [
+              "idle"
+            ],
+            "configured": 1,
+            "tracked": [
+              "idle"
+            ],
+            "remaining": {
+              "idle": 0
+            }
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 59999
+          },
+          "expect": {
+            "nowMs": 59999
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [
+              "idle"
+            ],
+            "configured": 1,
+            "tracked": [
+              "idle"
+            ],
+            "remaining": {
+              "idle": 1
+            }
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 1
+          },
+          "expect": {
+            "nowMs": 60000
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [
+              "idle"
+            ],
+            "configured": 1,
+            "tracked": [],
+            "remaining": {}
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "idle"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "idle"
+          },
+          "expect": {
+            "key": "idle",
+            "configured": true,
+            "tracked": true,
+            "capacity": 1,
+            "refillPerSecond": 1,
+            "remaining": 0,
+            "nowMs": 60000
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 2,
+            "allowed": 2,
+            "rejected": 0,
+            "grantedTokens": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "idle-eviction-requires-full-bucket",
+      "name": "A drained slow-refilling bucket is never evicted, however long it idles",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "slow",
+            "capacity": 100,
+            "refillPerSecond": 0.001
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "slow",
+            "tokens": 100
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 600000
+          },
+          "expect": {
+            "nowMs": 600000
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "keys": [
+              "slow"
+            ],
+            "configured": 1,
+            "tracked": [
+              "slow"
+            ],
+            "remaining": {
+              "slow": 0
+            }
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "slow"
+          },
+          "expectShape": {
+            "allowed": {
+              "equals": false
+            },
+            "remaining": {
+              "equals": 0
+            },
+            "retryAfterMs": {
+              "type": "int",
+              "min": 390000,
+              "max": 410000
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "configure-resets-bucket",
+      "name": "Re-configuring a key replaces the policy and refills the bucket",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "reset",
+            "capacity": 5,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "reset",
+            "tokens": 3
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 2
+          }
+        },
+        {
+          "op": "configure",
+          "args": {
+            "key": "reset",
+            "capacity": 5,
+            "refillPerSecond": 0
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "reset"
+          },
+          "expect": {
+            "key": "reset",
+            "configured": true,
+            "tracked": false,
+            "capacity": 5,
+            "refillPerSecond": 0,
+            "remaining": 5,
+            "nowMs": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "reset",
+            "tokens": 5
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 2,
+            "allowed": 2,
+            "rejected": 0,
+            "grantedTokens": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-counters",
+      "name": "Audit totals stay consistent across allowed and refused calls",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "key": "cnt",
+            "capacity": 3,
+            "refillPerSecond": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cnt",
+            "tokens": 2
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 1
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cnt"
+          },
+          "expect": {
+            "allowed": true,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cnt"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "acquire",
+          "args": {
+            "key": "cnt"
+          },
+          "expect": {
+            "allowed": false,
+            "remaining": 0
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 4,
+            "allowed": 2,
+            "rejected": 2,
+            "grantedTokens": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrent-hot-key",
+      "name": "8 threads x 200 racing acquires grant exactly capacity tokens",
+      "weight": 3,
+      "mode": "concurrency",
+      "threads": 8,
+      "iterations": 200,
+      "op": "acquire",
+      "args": {
+        "key": "hot"
+      },
+      "then": [
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 1600,
+            "allowed": 10,
+            "rejected": 1590,
+            "grantedTokens": 10
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "key": "hot"
+          },
+          "expectShape": {
+            "configured": {
+              "equals": false
+            },
+            "tracked": {
+              "equals": true
+            },
+            "remaining": {
+              "equals": 0
+            }
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    },
+    {
+      "id": "concurrent-clock-advance",
+      "name": "8 threads x 100 clock advances add up exactly, with no lost update",
+      "weight": 2,
+      "mode": "concurrency",
+      "threads": 8,
+      "iterations": 100,
+      "op": "advance_clock",
+      "args": {
+        "ms": 1
+      },
+      "then": [
+        {
+          "op": "advance_clock",
+          "args": {
+            "ms": 0
+          },
+          "expect": {
+            "nowMs": 800
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "requests": 0,
+            "allowed": 0,
+            "rejected": 0,
+            "grantedTokens": 0
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    }
+  ]
+}

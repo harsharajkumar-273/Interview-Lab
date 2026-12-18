@@ -1,0 +1,62 @@
+{
+  "id": "dedup-pipeline",
+  "round": "project",
+  "title": "Collision-Safe File Deduplication Pipeline",
+  "subtitle": "Store every byte exactly once - without ever merging two files that only looked alike",
+  "difficulty": "L4",
+  "timeBudgetMin": 70,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["hashing", "storage", "idempotency", "concurrency", "validation"],
+  "companies": ["Dropbox", "Google", "Meta", "Cloudflare"],
+  "accent": "storage",
+  "brief": "Build the content-addressed store behind a file sync service: hash-indexed blobs, a permanent id-to-blob map, and exact deduplication statistics. The hidden suite can switch your hash to a deliberately weak one that collides for any two contents of the same length - so an implementation that keys blobs by hash alone will merge two different files and lose data. Correctness here means byte comparison, idempotency, per-item failure isolation and exact accounting under 8 threads.",
+  "visibleCases": 3,
+  "hints": [
+    "A hash is an index, never an identity. Decide now what happens when two items land in the same hash bucket with different bytes.",
+    "Every rule has two sides: what the happy path records, and what a rejected item must NOT change. Write the invariants for the rejected path first.",
+    "Idempotency is a statement about the second call, not the first. Which counter moves, which does not, and what does the response look like?",
+    "Concurrency: name every read-modify-write in your ingest path. Each one is a lost update unless it happens under one lock."
+  ],
+  "followUps": [
+    "Your canonicalId is a sequence number. What breaks the day you run two storage nodes behind a load balancer?",
+    "The suite forces a weak hash. How would you roll a new hash function out over a petabyte of existing blobs without downtime?",
+    "Where would you put the content bytes if they were 4 GB instead of 256 bytes, and how does that change your locking?",
+    "What do you return to a client that retries an ingest whose body was truncated mid-transfer?"
+  ],
+  "evaluationFocus": [
+    "Do they treat the hash as a bucket index and compare bytes before merging?",
+    "Do they state the rejected-item invariant (state unchanged) before writing the happy path?",
+    "Do they distinguish 'a new blob' from 'a new id pointing at an existing blob' in their counters?",
+    "Do they keep every read-modify-write under one lock, or do they reason about counters staying exact under 8 threads?"
+  ],
+  "clarifications": [
+    {
+      "q": "Do I have to implement a specific hash function?",
+      "a": "For the strong strategy, any deterministic hash that keeps the suite's small set of sample contents distinct is acceptable - the suite never asserts a literal hash value. The weak strategy is the exception: it is fully specified as the decimal UTF-8 byte length of the content, because that is how the suite manufactures collisions."
+    },
+    {
+      "q": "Content has the same hash but different bytes. Merge or keep separate?",
+      "a": "Keep separate. Always. The hash decides which bucket you search; the bytes decide whether it is the same blob. Merging on hash equality is the bug this task exists to catch."
+    },
+    {
+      "q": "What exactly does the stored flag in the ingest response mean?",
+      "a": "true when the call recorded a new id-to-blob mapping, false when the id was already mapped to exactly that blob. A new id pointing at an existing blob is still stored: true - the blob is shared, the mapping is new."
+    },
+    {
+      "q": "Can a rejected item change any state?",
+      "a": "No. A rejected item must leave the blob set, the id map, the byte count and the dedup statistics untouched. The only counter it moves is rejections."
+    },
+    {
+      "q": "Should a re-ingest of the same id and content count towards totalIngested?",
+      "a": "Yes. totalIngested counts accepted items, not new blobs. That is exactly why dedupRatio is a useful number."
+    },
+    {
+      "q": "Is the id a reusable alias?",
+      "a": "No. An id names one blob forever within a loaded state. Reusing it with different content is a conflict: reject it and change nothing."
+    },
+    {
+      "q": "May I change the hash strategy while blobs are stored?",
+      "a": "No. set_hash on a non-empty store must raise - rehashing is out of scope for this round. Reset first, then switch."
+    }
+  ]
+}

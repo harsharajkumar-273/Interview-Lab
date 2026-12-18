@@ -1,0 +1,60 @@
+{
+  "id": "parking-garage",
+  "round": "design",
+  "title": "Design a Parking Garage (Entry Level)",
+  "subtitle": "The classic first-round object model: spots, cars, entry and exit",
+  "difficulty": "L3",
+  "level": "entry",
+  "timeBudgetMin": 30,
+  "languages": [],
+  "tags": ["entry-level", "object-oriented", "data-model", "basics"],
+  "companies": ["Amazon", "Cisco", "Any new-grad loop"],
+  "accent": "basics",
+  "brief": "Design a multi-floor parking garage: cars drive in, get assigned a spot that fits them, and pay on the way out. This is an entry-level round — a clean object model and correct basics matter far more than global scale.",
+  "visibleCases": 0,
+  "hints": [
+    "Start with the nouns: garage, floor, spot, vehicle, ticket. Draw them before you talk about tables.",
+    "Which spot should a car get? Write the rule down: smallest spot that fits, nearest floor, and what happens to the rest of the queue.",
+    "Two cars arrive at the same moment and the same spot looks free. What stops both from getting it?",
+    "You do not need a global system here. One process, one database, and an honest answer about the full-lot path is enough."
+  ],
+  "followUps": [
+    "Walk me through the exact steps when a car enters and when it leaves.",
+    "How do you handle a lot that is full, and what does the driver see?",
+    "What changes if the garage has 3 entrances instead of 1?",
+    "If I offered to add payments, what would you change and what would you leave alone?"
+  ],
+  "evaluationFocus": [
+    "Names the entities and their relationships before choosing any storage",
+    "Defines the spot-assignment rule explicitly, including the full-lot case",
+    "Notices the double-allocation race and proposes a simple fix",
+    "Keeps the design as small as the problem requires instead of over-engineering",
+    "Explains the design in a way the interviewer can follow without re-asking"
+  ],
+  "clarifications": [
+    {
+      "q": "How big is the garage?",
+      "a": "5 floors, 100 spots per floor, mixed sizes: 70% regular, 20% compact, 10% oversized. Assume 2000 cars a day. You do not need to scale beyond one building."
+    },
+    {
+      "q": "What vehicle types must we support?",
+      "a": "Motorcycle, car, truck. A truck will not fit a regular spot; assume the fit rule is size-based and you choose how to map them."
+    },
+    {
+      "q": "Do we need payments?",
+      "a": "Yes, but keep them basic: a rate per hour by vehicle type, computed at exit. No invoicing, no refunds."
+    },
+    {
+      "q": "How many entrances and exits?",
+      "a": "One entrance and one exit for the core design. Then tell me what would change if it were three of each."
+    },
+    {
+      "q": "Does it need to run on many servers?",
+      "a": "No. One service and one database. If you start designing multi-region replication, I will ask you to cut it."
+    },
+    {
+      "q": "What about a lost ticket?",
+      "a": "Out of scope. This is an entry-level round; state it as a non-goal and move on."
+    }
+  ]
+}

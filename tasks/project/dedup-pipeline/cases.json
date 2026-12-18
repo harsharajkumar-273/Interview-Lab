@@ -1,0 +1,309 @@
+{
+  "version": 1,
+  "note": "Property-based suite. Hash values are never asserted literally: the weak-strategy cases prove collisions happened by comparing hashes to each other, then require the blobs to stay separate.",
+  "cases": [
+    {
+      "id": "ingest-shape",
+      "name": "ingest() returns a well-formed record",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "strong" } },
+        {
+          "op": "ingest",
+          "args": { "id": "doc-1", "content": "alpha" },
+          "expectShape": {
+            "stored": { "type": "bool" },
+            "hash": { "type": "string" },
+            "canonicalId": { "type": "string" }
+          }
+        }
+      ]
+    },
+    {
+      "id": "dedup-identical-content",
+      "name": "Identical content under two ids collapses to one blob",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "a", "content": "same-content" }, "capture": { "as": "canonical", "path": "canonicalId" } },
+        { "op": "ingest", "args": { "id": "b", "content": "same-content" }, "expectSameAs": { "name": "canonical", "path": "canonicalId" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 12, "totalIngested": 2, "dedupRatio": 0.5 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 1, "ids": 2, "collisions": 0, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "lookup-known-and-unknown",
+      "name": "lookup() returns the stored bytes or explicit nulls",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "a", "content": "alpha" }, "capture": { "as": "cid", "path": "canonicalId" } },
+        { "op": "lookup", "args": { "id": "a" }, "expectSameAs": { "name": "cid", "path": "canonicalId" } },
+        { "op": "lookup", "args": { "id": "a" }, "expectContains": "alpha" },
+        { "op": "lookup", "args": { "id": "never-ingested" }, "expect": { "content": null, "canonicalId": null } }
+      ]
+    },
+    {
+      "id": "stats-exact-counts",
+      "name": "Statistics stay exact after a mixed workload",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "d1", "content": "aa" } },
+        { "op": "ingest", "args": { "id": "d2", "content": "bb" } },
+        { "op": "ingest", "args": { "id": "d3", "content": "aa" } },
+        { "op": "ingest", "args": { "id": "d4", "content": "cc" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 3, "uniqueBytes": 6, "totalIngested": 4, "dedupRatio": 0.25 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 3, "ids": 4, "collisions": 0, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "idempotent-reingest",
+      "name": "Re-ingesting the same id and content only moves totalIngested",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "x", "content": "hello" }, "capture": { "as": "first", "path": "canonicalId" } },
+        {
+          "op": "ingest",
+          "args": { "id": "x", "content": "hello" },
+          "expectShape": {
+            "stored": { "type": "bool", "equals": false },
+            "hash": { "type": "string" },
+            "canonicalId": { "type": "string" }
+          }
+        },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 5, "totalIngested": 2, "dedupRatio": 0.5 } },
+        { "op": "lookup", "args": { "id": "x" }, "expectSameAs": { "name": "first", "path": "canonicalId" } }
+      ]
+    },
+    {
+      "id": "forced-collision-different-content",
+      "name": "Weak hash: different contents of the same length must never merge",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "weak" } },
+        { "op": "ingest", "args": { "id": "a", "content": "alpha" }, "capture": { "as": "idA", "path": "canonicalId" } },
+        { "op": "ingest", "args": { "id": "a2", "content": "alpha" }, "capture": { "as": "hashA", "path": "hash" } },
+        { "op": "ingest", "args": { "id": "b", "content": "bravo" }, "expectSameAs": { "name": "hashA", "path": "hash" } },
+        { "op": "ingest", "args": { "id": "b2", "content": "bravo" }, "capture": { "as": "idB", "path": "canonicalId" } },
+        { "op": "ingest", "args": { "id": "c", "content": "delta" }, "expectDifferentFrom": { "name": "idA", "path": "canonicalId" } },
+        { "op": "lookup", "args": { "id": "b2" }, "expectSameAs": { "name": "idB", "path": "canonicalId" } },
+        { "op": "lookup", "args": { "id": "c" }, "expectContains": "delta" },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 3, "uniqueBytes": 15, "totalIngested": 5, "dedupRatio": 0.4 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 3, "ids": 5, "collisions": 2, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "forced-collision-identical-content-merges",
+      "name": "Weak hash: identical content still merges to one canonical blob",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "weak" } },
+        { "op": "ingest", "args": { "id": "a", "content": "alpha" }, "capture": { "as": "cid", "path": "canonicalId" } },
+        { "op": "ingest", "args": { "id": "b", "content": "alpha" }, "expectSameAs": { "name": "cid", "path": "canonicalId" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 5, "totalIngested": 2, "dedupRatio": 0.5 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 1, "ids": 2, "collisions": 0, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "weak-hash-bucket-many-contents",
+      "name": "Every same-length content survives one shared bucket, twice",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "weak" } },
+        { "op": "ingest", "args": { "id": "i1", "content": "alpha" } },
+        { "op": "ingest", "args": { "id": "i2", "content": "bravo" } },
+        { "op": "ingest", "args": { "id": "i3", "content": "delta" } },
+        { "op": "ingest", "args": { "id": "i4", "content": "eagle" } },
+        {
+          "op": "stats",
+          "args": {},
+          "expectShape": {
+            "uniqueBlobs": { "type": "int", "equals": 4 },
+            "uniqueBytes": { "type": "int", "equals": 20 },
+            "totalIngested": { "type": "int", "equals": 4 },
+            "dedupRatio": { "type": "number", "min": 0, "max": 0 }
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expectShape": {
+            "uniqueBlobs": { "type": "int", "equals": 4 },
+            "ids": { "type": "int", "equals": 4 },
+            "collisions": { "type": "int", "equals": 3 },
+            "rejections": { "type": "int", "equals": 0 }
+          }
+        },
+        { "op": "ingest", "args": { "id": "j1", "content": "alpha" } },
+        { "op": "ingest", "args": { "id": "j2", "content": "bravo" } },
+        { "op": "ingest", "args": { "id": "j3", "content": "delta" } },
+        { "op": "ingest", "args": { "id": "j4", "content": "eagle" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 4, "uniqueBytes": 20, "totalIngested": 8, "dedupRatio": 0.5 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 4, "ids": 8, "collisions": 3, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "weak-hash-measures-bytes",
+      "name": "The hash and the byte count measure UTF-8 bytes, not characters",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "weak" } },
+        { "op": "ingest", "args": { "id": "ascii", "content": "hello" }, "capture": { "as": "h5", "path": "hash" } },
+        { "op": "ingest", "args": { "id": "utf8", "content": "héllo" }, "expectDifferentFrom": { "name": "h5", "path": "hash" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 2, "uniqueBytes": 11, "totalIngested": 2, "dedupRatio": 0 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 2, "ids": 2, "collisions": 0, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "reject-malformed-id",
+      "name": "An id with illegal characters is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "ingest",
+      "args": { "id": "bad id!", "content": "alpha" },
+      "expectError": "id"
+    },
+    {
+      "id": "reject-oversized-content",
+      "name": "Oversized content is rejected and leaves no residue",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "ok-1", "content": "alpha" } },
+        { "op": "ingest", "args": { "id": "big", "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }, "expectError": "content" },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 5, "totalIngested": 1, "dedupRatio": 0 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 1, "ids": 1, "collisions": 0, "rejections": 1 } },
+        { "op": "ingest", "args": { "id": "ok-2", "content": "bravo" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 2, "uniqueBytes": 10, "totalIngested": 2, "dedupRatio": 0 } }
+      ]
+    },
+    {
+      "id": "reject-conflicting-id-reuse",
+      "name": "Re-using an id for different bytes is a conflict, not an overwrite",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "k", "content": "alpha" } },
+        { "op": "ingest", "args": { "id": "k", "content": "bravo" }, "expectError": "id" },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 1, "ids": 1, "collisions": 0, "rejections": 1 } },
+        { "op": "lookup", "args": { "id": "k" }, "expectContains": "alpha" },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 5, "totalIngested": 1, "dedupRatio": 0 } }
+      ]
+    },
+    {
+      "id": "batch-isolates-rejections",
+      "name": "One bad batch item never aborts the good ones",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "ingest_batch",
+          "args": {
+            "items": [
+              { "id": "b1", "content": "alpha" },
+              { "id": "bad id!", "content": "x" },
+              { "id": "b2", "content": "bravo" },
+              { "id": "b3", "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" },
+              { "id": "b1", "content": "alpha" }
+            ]
+          },
+          "expect": { "accepted": 3, "rejected": 2, "rejectedIndexes": [1, 3] }
+        },
+        {
+          "op": "stats",
+          "args": {},
+          "expectShape": {
+            "uniqueBlobs": { "type": "int", "equals": 2 },
+            "uniqueBytes": { "type": "int", "equals": 10 },
+            "totalIngested": { "type": "int", "equals": 3 },
+            "dedupRatio": { "type": "number", "min": 0.3333, "max": 0.3334 }
+          }
+        },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 2, "ids": 2, "collisions": 0, "rejections": 2 } }
+      ]
+    },
+    {
+      "id": "batch-all-rejected-leaves-state-empty",
+      "name": "A fully rejected batch writes nothing and does not poison the store",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "ingest_batch",
+          "args": {
+            "items": [
+              { "id": "", "content": "alpha" },
+              { "id": "bad id", "content": "bravo" },
+              { "id": "fine", "content": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx" }
+            ]
+          },
+          "expect": { "accepted": 0, "rejected": 3, "rejectedIndexes": [0, 1, 2] }
+        },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 0, "uniqueBytes": 0, "totalIngested": 0, "dedupRatio": 0 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 0, "ids": 0, "collisions": 0, "rejections": 3 } },
+        { "op": "ingest", "args": { "id": "fine", "content": "alpha" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 5, "totalIngested": 1, "dedupRatio": 0 } }
+      ]
+    },
+    {
+      "id": "set-hash-validation",
+      "name": "The hash strategy is validated and cannot change mid-flight",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "set_hash", "args": { "strategy": "md5" }, "expectError": "strategy" },
+        { "op": "set_hash", "args": { "strategy": "weak" } },
+        { "op": "ingest", "args": { "id": "a", "content": "alpha" } },
+        { "op": "set_hash", "args": { "strategy": "strong" }, "expectError": "state" }
+      ]
+    },
+    {
+      "id": "stats-empty-store",
+      "name": "A fresh store reports zeroes, not nulls",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 0, "uniqueBytes": 0, "totalIngested": 0, "dedupRatio": 0 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 0, "ids": 0, "collisions": 0, "rejections": 0 } }
+      ]
+    },
+    {
+      "id": "strong-hash-distinguishes-contents",
+      "name": "Under the strong hash, different contents get different hashes",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        { "op": "ingest", "args": { "id": "s1", "content": "alpha" }, "capture": { "as": "h", "path": "hash" } },
+        { "op": "ingest", "args": { "id": "s2", "content": "bravo" }, "expectDifferentFrom": { "name": "h", "path": "hash" } },
+        { "op": "ingest", "args": { "id": "s3", "content": "delta" }, "expectDifferentFrom": { "name": "h", "path": "hash" } },
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 3, "uniqueBytes": 15, "totalIngested": 3, "dedupRatio": 0 } }
+      ]
+    },
+    {
+      "id": "concurrent-identical-content",
+      "name": "8 threads x 25 identical ingests end with exactly one canonical entry",
+      "weight": 3,
+      "mode": "concurrency",
+      "setup": [{ "op": "set_hash", "args": { "strategy": "strong" } }],
+      "threads": 8,
+      "iterations": 25,
+      "op": "ingest",
+      "args": { "id": "shared-file", "content": "concurrent-payload" },
+      "then": [
+        { "op": "stats", "args": {}, "expect": { "uniqueBlobs": 1, "uniqueBytes": 18, "totalIngested": 200, "dedupRatio": 0.995 } },
+        { "op": "_audit", "args": {}, "expect": { "uniqueBlobs": 1, "ids": 1, "collisions": 0, "rejections": 0 } }
+      ],
+      "timeoutMs": 25000
+    }
+  ]
+}

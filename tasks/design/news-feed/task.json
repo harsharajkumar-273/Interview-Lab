@@ -1,0 +1,60 @@
+{
+  "id": "news-feed",
+  "round": "design",
+  "title": "Design a Home Timeline for 500M Users",
+  "subtitle": "Fanout, ranking, caching and the celebrity problem — with a latency budget",
+  "difficulty": "L5",
+  "timeBudgetMin": 60,
+  "languages": [],
+  "tags": ["system-design", "fanout", "caching", "ranking", "capacity-math"],
+  "companies": ["Meta", "Twitter/X", "LinkedIn"],
+  "accent": "fanout",
+  "brief": "Design the home timeline of a social app: users follow each other, posts are ranked, and the home screen must load in 200ms for 500M monthly users. You will be pushed on fanout strategy, the celebrity edge case, cache invalidation and what happens when the ranking service is down.",
+  "visibleCases": 0,
+  "hints": [
+    "Write the read:write ratio and the p99 latency budget first; they decide fanout-on-write vs fanout-on-read.",
+    "There is no single fanout strategy. State the threshold where you switch, and defend the number.",
+    "A timeline cache with no invalidation story is a correctness bug, not a caching strategy.",
+    "Ask yourself what the user sees when ranking is unavailable - and whether that is acceptable."
+  ],
+  "followUps": [
+    "A user follows 5,000 people and one of them posts 200 times a day. Walk me through what your fanout does.",
+    "How do you handle a deleted post that is already fanned out to 10M timelines?",
+    "What is in the timeline cache entry, and how big is it for a 500-follow user?",
+    "Ranking is down for 10 minutes. What does the feed serve, and how do you keep it consistent?",
+    "How do you know the feed got worse after a ranking change? Name the metric and the guardrail."
+  ],
+  "evaluationFocus": [
+    "Commits to a hybrid fanout strategy with a defensible switch threshold",
+    "Does end-to-end latency math against the 200ms budget and shows where the time goes",
+    "Explains cache entry design, size, TTL and invalidation correctly",
+    "Handles deletion, private accounts and the celebrity edge case as first-class concerns",
+    "Defines degradation behaviour and the metrics that detect a bad ranking rollout"
+  ],
+  "clarifications": [
+    {
+      "q": "What is the scale?",
+      "a": "500M monthly active users, 200M daily, average 200 follows and 1 post per day per active user, 20 feed loads per daily user. Derive QPS yourself."
+    },
+    {
+      "q": "Is the feed chronological or ranked?",
+      "a": "Ranked by relevance, but recency matters. You may assume a ranking service exists that scores a candidate set in under 20ms for 500 candidates."
+    },
+    {
+      "q": "What is the latency budget?",
+      "a": "p99 200ms server time for the first page. Be explicit about how much of that is storage, cache and ranking."
+    },
+    {
+      "q": "How fresh must a new post be?",
+      "a": "Visible to followers within 5 seconds. Say what that allows you to do asynchronously."
+    },
+    {
+      "q": "Do we need consistency across regions?",
+      "a": "Users read in their home region. Cross-region replication lag of a few seconds is acceptable for feed content."
+    },
+    {
+      "q": "Private accounts?",
+      "a": "Yes. Followers-only posts must never appear in a non-follower's cached feed. State where you enforce it."
+    }
+  ]
+}

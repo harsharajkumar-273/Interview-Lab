@@ -1,0 +1,164 @@
+[
+  {
+    "name": "Basic sort",
+    "input": {
+      "products": [
+        [
+          3,
+          "books",
+          3,
+          true
+        ],
+        [
+          2,
+          "home",
+          2,
+          true
+        ],
+        [
+          1,
+          "books",
+          4,
+          true
+        ]
+      ],
+      "query": {}
+    },
+    "expected": {
+      "ids": [
+        2,
+        3
+      ],
+      "total": 3
+    }
+  },
+  {
+    "name": "Second page",
+    "input": {
+      "products": [
+        [
+          4,
+          "home",
+          4,
+          true
+        ],
+        [
+          3,
+          "books",
+          3,
+          true
+        ],
+        [
+          2,
+          "home",
+          2,
+          true
+        ],
+        [
+          1,
+          "books",
+          1,
+          true
+        ]
+      ],
+      "query": {
+        "page": 2
+      }
+    },
+    "expected": {
+      "ids": [
+        3,
+        4
+      ],
+      "total": 4
+    }
+  },
+  {
+    "name": "Books only",
+    "input": {
+      "products": [
+        [
+          3,
+          "books",
+          1,
+          true
+        ],
+        [
+          2,
+          "home",
+          2,
+          true
+        ],
+        [
+          1,
+          "books",
+          3,
+          true
+        ]
+      ],
+      "query": {
+        "category": "books"
+      }
+    },
+    "expected": {
+      "ids": [
+        3,
+        1
+      ],
+      "total": 2
+    }
+  },
+  {
+    "name": "Same price",
+    "input": {
+      "products": [
+        [
+          2,
+          "home",
+          9,
+          true
+        ],
+        [
+          1,
+          "books",
+          9,
+          true
+        ]
+      ],
+      "query": {}
+    },
+    "expected": {
+      "ids": [
+        1,
+        2
+      ],
+      "total": 2
+    }
+  },
+  {
+    "name": "Inactive products",
+    "input": {
+      "products": [
+        [
+          2,
+          "home",
+          4,
+          true
+        ],
+        [
+          1,
+          "books",
+          0,
+          false
+        ]
+      ],
+      "query": {}
+    },
+    "expected": {
+      "ids": [
+        2
+      ],
+      "total": 1
+    }
+  }
+]

@@ -1,0 +1,122 @@
+[
+  {
+    "name": "One hold",
+    "input": {
+      "available": 5,
+      "commands": [
+        [
+          "a",
+          2,
+          0
+        ]
+      ]
+    },
+    "expected": {
+      "results": [
+        "held"
+      ],
+      "available": 3,
+      "version": 1
+    }
+  },
+  {
+    "name": "Two workers",
+    "input": {
+      "available": 5,
+      "commands": [
+        [
+          "a",
+          1,
+          0
+        ],
+        [
+          "b",
+          2,
+          0
+        ]
+      ]
+    },
+    "expected": {
+      "results": [
+        "held",
+        "stale"
+      ],
+      "available": 4,
+      "version": 1
+    }
+  },
+  {
+    "name": "Bulk release",
+    "input": {
+      "available": 5,
+      "commands": [
+        [
+          "a",
+          4,
+          0
+        ],
+        [
+          "a"
+        ]
+      ]
+    },
+    "expected": {
+      "results": [
+        "held",
+        "released"
+      ],
+      "available": 5,
+      "version": 2
+    }
+  },
+  {
+    "name": "Replay after release",
+    "input": {
+      "available": 5,
+      "commands": [
+        [
+          "a",
+          1,
+          0
+        ],
+        [
+          "a"
+        ],
+        [
+          "a",
+          1,
+          2
+        ]
+      ]
+    },
+    "expected": {
+      "results": [
+        "held",
+        "released",
+        "replay"
+      ],
+      "available": 5,
+      "version": 2
+    }
+  },
+  {
+    "name": "Out of stock",
+    "input": {
+      "available": 5,
+      "commands": [
+        [
+          "z",
+          8,
+          0
+        ]
+      ]
+    },
+    "expected": {
+      "results": [
+        "insufficient"
+      ],
+      "available": 5,
+      "version": 0
+    }
+  }
+]

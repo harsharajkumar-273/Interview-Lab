@@ -1,0 +1,79 @@
+{
+  "id": "reservation-repair",
+  "round": "project",
+  "title": "Reservation Service: Detect, Repair, Prevent",
+  "subtitle": "Ship the reconciler that finds every inconsistency, fixes it once, and never lets it come back",
+  "difficulty": "L5",
+  "timeBudgetMin": 90,
+  "languages": [
+    "python",
+    "js",
+    "java",
+    "cpp"
+  ],
+  "tags": [
+    "reconciliation",
+    "idempotency",
+    "concurrency",
+    "state-machine",
+    "validation"
+  ],
+  "companies": [
+    "Amazon",
+    "Booking",
+    "Uber",
+    "Airbnb"
+  ],
+  "accent": "consistency",
+  "brief": "An inventory service drifted: the ledger disagrees with the reservation set, two reservations double-book the same units, one points at a SKU that no longer exists and one idempotency key was applied twice. You build the auditor, the repairer that fixes each class once and only once, and the reserve() path that must never oversell or double-apply - under 8 threads. A dry run must be a true preview: identical action plan, zero mutation.",
+  "visibleCases": 3,
+  "hints": [
+    "Name the issues before you fix them. Every issue type needs a stable string and an identifying field, otherwise the repair cannot be ordered or asserted.",
+    "Compute the repair plan on a copy of the state, then commit it. That is what makes 'dry run mutates nothing' true by construction rather than by luck.",
+    "Order matters: dropping a duplicate changes the committed quantity that the ledger is then reconciled against. If you reconcile first you will need a second pass - and repair-twice is supposed to report nothing.",
+    "Idempotency is a promise about the response, not just about the state: a replay must return exactly what the first call returned."
+  ],
+  "followUps": [
+    "Where would you put a repair pass in production - offline batch, or on the reserve path? What does that do to latency and to correctness?",
+    "Your repair releases the newest reservations first. Justify that policy to a customer whose booking just vanished.",
+    "How would you make repair safe to run concurrently on two replicas of the same service?",
+    "What would change if the reservation set were 40 million rows instead of five?"
+  ],
+  "evaluationFocus": [
+    "Do they enumerate the inconsistency classes and give each a stable type before writing repair logic?",
+    "Do they separate detection from repair, so a dry run is a plan and not a half-applied mutation?",
+    "Do they get the repair ordering right (dedupe before reconcile) so a second pass finds nothing?",
+    "Do they treat idempotency as a cached response and a state invariant, not just a map lookup?",
+    "Do they reason about oversell under concurrent reserve rather than trusting the check-then-write sequence?"
+  ],
+  "clarifications": [
+    {
+      "q": "Is the ledger (inventory.reserved) or the reservation set the source of truth?",
+      "a": "The reservation set is. The ledger is a cache of what the reservation set says, so any disagreement is repaired by rewriting the ledger, never by editing reservations to match it."
+    },
+    {
+      "q": "Which reservations do you release when a SKU is over-committed?",
+      "a": "Newest first - the last booking is the one that cannot be honoured. Ties break by larger id so the choice is deterministic."
+    },
+    {
+      "q": "What counts as skipped rather than repaired?",
+      "a": "Only records that are structurally invalid: a reservation you cannot even trust to name a SKU or a quantity. A machine must not invent values for those, so they are quarantined and reported, and a human decides."
+    },
+    {
+      "q": "Should a rejected reserve() be cached under its idempotency key?",
+      "a": "No. Only accepted reservations are replayed verbatim. A rejection is not an outcome the client is retrying towards, and caching it would make the key permanently unusable."
+    },
+    {
+      "q": "Do I need real time for createdAt?",
+      "a": "No. Use the injectable logical clock: it starts at 1, load_state seeds it past the largest loaded createdAt, advance_clock moves it, and each accepted reservation stamps the current value and advances it. Never read the wall clock."
+    },
+    {
+      "q": "Is repair idempotent?",
+      "a": "It must be: after a real run the state is consistent, so running repair again reports repaired 0 and an empty action list. If your second run reports anything, your first run reconciled against a quantity that your own repair changed."
+    },
+    {
+      "q": "Where does the catalog come from before I call load_state?",
+      "a": "The service boots with the two-SKU bootstrap catalog in the spec (sku-chair with 10 units, sku-desk with 4). It exists so the reserve path is testable without a load step; load_state replaces it outright, so the bootstrap SKUs are gone unless you load them back."
+    }
+  ]
+}

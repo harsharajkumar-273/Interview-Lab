@@ -1,0 +1,106 @@
+[
+  {
+    "name": "Single return",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/returns/102",
+          "body": {
+            "units": 1,
+            "requestId": "a"
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "cents": 1200
+        }
+      }
+    ]
+  },
+  {
+    "name": "Two discounted items",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/returns/101",
+          "body": {
+            "units": 2,
+            "requestId": "b"
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "cents": 3190
+        }
+      }
+    ]
+  },
+  {
+    "name": "Separate order histories",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/returns/101",
+          "body": {
+            "units": 1,
+            "requestId": "c"
+          }
+        },
+        {
+          "path": "/api/returns/102"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "cents": 1595
+        }
+      },
+      {
+        "status": 200,
+        "body": []
+      }
+    ]
+  },
+  {
+    "name": "Receipt with cents",
+    "input": {
+      "view": {
+        "cents": 1595
+      }
+    },
+    "expected": "$15.95"
+  },
+  {
+    "name": "Reject excess units",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/returns/104",
+          "body": {
+            "units": 2,
+            "requestId": "x"
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 409,
+        "body": {
+          "error": "too many units"
+        }
+      }
+    ]
+  }
+]

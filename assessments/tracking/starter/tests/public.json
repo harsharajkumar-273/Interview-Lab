@@ -1,0 +1,111 @@
+[
+  {
+    "name": "First scan",
+    "input": [
+      [
+        "p",
+        1,
+        "created"
+      ]
+    ],
+    "expected": {
+      "accepted": 1,
+      "parcels": [
+        {
+          "id": "p",
+          "at": 1,
+          "status": "created"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Equal times",
+    "input": [
+      [
+        "p",
+        1,
+        "created"
+      ],
+      [
+        "p",
+        1,
+        "transit"
+      ]
+    ],
+    "expected": {
+      "accepted": 1,
+      "parcels": [
+        {
+          "id": "p",
+          "at": 1,
+          "status": "created"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Late origin scan",
+    "input": [
+      [
+        "p",
+        1,
+        "transit"
+      ],
+      [
+        "p",
+        2,
+        "created"
+      ]
+    ],
+    "expected": {
+      "accepted": 1,
+      "parcels": [
+        {
+          "id": "p",
+          "at": 1,
+          "status": "transit"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Closed parcel",
+    "input": [
+      [
+        "p",
+        1,
+        "delivered"
+      ],
+      [
+        "p",
+        2,
+        "returned"
+      ]
+    ],
+    "expected": {
+      "accepted": 1,
+      "parcels": [
+        {
+          "id": "p",
+          "at": 1,
+          "status": "delivered"
+        }
+      ]
+    }
+  },
+  {
+    "name": "Unknown code",
+    "input": [
+      [
+        "p",
+        1,
+        "pending"
+      ]
+    ],
+    "expected": {
+      "accepted": 0,
+      "parcels": []
+    }
+  }
+]

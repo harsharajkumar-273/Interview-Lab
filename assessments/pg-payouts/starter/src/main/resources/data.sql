@@ -1,0 +1,10 @@
+INSERT INTO merchant VALUES ('north','Northstar'),('june','Juniper'),('oak','Oak & Ink'),('pine','Pine Market') ON CONFLICT DO NOTHING;
+INSERT INTO sale VALUES
+ (101,'north',10000,'CAPTURED'),(102,'north',2000,'CAPTURED'),(103,'north',500,'PENDING'),
+ (201,'june',2020,'CAPTURED'),(202,'june',4000,'PENDING'),(203,'june',200,'PENDING'),
+ (301,'oak',4000,'CAPTURED'),(302,'oak',6000,'CAPTURED'),
+ (401,'pine',1020,'CAPTURED'),(402,'pine',1000,'PENDING')
+ON CONFLICT DO NOTHING;
+INSERT INTO refund VALUES
+ (1,101,1000,'POSTED'),(2,101,1000,'POSTED'),(3,301,500,'POSTED'),(4,301,500,'VOID'),(5,302,1000,'POSTED')
+ON CONFLICT DO NOTHING;

@@ -1,0 +1,177 @@
+[
+  {
+    "name": "Basic move",
+    "input": {
+      "bins": {
+        "a": [
+          8,
+          10
+        ],
+        "b": [
+          3,
+          6
+        ],
+        "c": [
+          0,
+          5
+        ]
+      },
+      "batch": [
+        [
+          "a",
+          "b",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "committed": true,
+      "balances": {
+        "a": 7,
+        "b": 4,
+        "c": 0
+      }
+    }
+  },
+  {
+    "name": "Over capacity",
+    "input": {
+      "bins": {
+        "a": [
+          8,
+          10
+        ],
+        "b": [
+          3,
+          6
+        ],
+        "c": [
+          0,
+          5
+        ]
+      },
+      "batch": [
+        [
+          "a",
+          "b",
+          4
+        ]
+      ]
+    },
+    "expected": {
+      "committed": false,
+      "balances": {
+        "a": 8,
+        "b": 3,
+        "c": 0
+      }
+    }
+  },
+  {
+    "name": "Rejected batch",
+    "input": {
+      "bins": {
+        "a": [
+          8,
+          10
+        ],
+        "b": [
+          3,
+          6
+        ],
+        "c": [
+          0,
+          5
+        ]
+      },
+      "batch": [
+        [
+          "a",
+          "c",
+          2
+        ],
+        [
+          "c",
+          "a",
+          5
+        ]
+      ]
+    },
+    "expected": {
+      "committed": false,
+      "balances": {
+        "a": 8,
+        "b": 3,
+        "c": 0
+      }
+    }
+  },
+  {
+    "name": "Same bin",
+    "input": {
+      "bins": {
+        "a": [
+          8,
+          10
+        ],
+        "b": [
+          3,
+          6
+        ],
+        "c": [
+          0,
+          5
+        ]
+      },
+      "batch": [
+        [
+          "a",
+          "a",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "committed": false,
+      "balances": {
+        "a": 8,
+        "b": 3,
+        "c": 0
+      }
+    }
+  },
+  {
+    "name": "Missing destination",
+    "input": {
+      "bins": {
+        "a": [
+          8,
+          10
+        ],
+        "b": [
+          3,
+          6
+        ],
+        "c": [
+          0,
+          5
+        ]
+      },
+      "batch": [
+        [
+          "a",
+          "x",
+          1
+        ]
+      ]
+    },
+    "expected": {
+      "committed": false,
+      "balances": {
+        "a": 8,
+        "b": 3,
+        "c": 0
+      }
+    }
+  }
+]

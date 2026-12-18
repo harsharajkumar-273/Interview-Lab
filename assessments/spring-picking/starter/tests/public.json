@@ -1,0 +1,113 @@
+[
+  {
+    "name": "Valid scan",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/bins/A14/picks",
+          "body": {
+            "units": 2,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "remaining": 10
+        }
+      }
+    ]
+  },
+  {
+    "name": "Two scanners",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/bins/A14/picks",
+          "body": {
+            "units": 1,
+            "version": 0
+          }
+        },
+        {
+          "path": "/api/bins/A14/picks",
+          "body": {
+            "units": 1,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "remaining": 11
+        }
+      },
+      {
+        "status": 409,
+        "body": {
+          "error": "refresh stock"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Last headset batch",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/bins/B22/picks",
+          "body": {
+            "units": 3,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "remaining": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Empty bin",
+    "input": {
+      "view": {
+        "onHand": 0,
+        "reorderPoint": 3
+      }
+    },
+    "expected": "Empty"
+  },
+  {
+    "name": "No overdraft",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/bins/C01/picks",
+          "body": {
+            "units": 7,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 409,
+        "body": {
+          "error": "refresh stock"
+        }
+      }
+    ]
+  }
+]

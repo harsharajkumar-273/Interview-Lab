@@ -1,0 +1,339 @@
+{
+  "id": "spring-returns",
+  "title": "Returns desk",
+  "minutes": 60,
+  "brief": "Finance has put automatic refunds on hold. The new returns console sometimes refunds the wrong amount, shows another order’s history or displays a rounded balance.",
+  "stack": "spring",
+  "patches": [
+    {
+      "file": "src/main/java/lab/service/RefundService.java",
+      "before": "line.unitCents() * units - line.discountCents()",
+      "after": "(line.unitCents() - line.discountCents()) * units",
+      "issue": "Multi-unit credits disagree with settlement",
+      "why": "The promotion applies to each unit."
+    },
+    {
+      "file": "src/main/java/lab/persistence/ReturnsRepository.java",
+      "before": "line_id <= ?",
+      "after": "line_id = ?",
+      "issue": "Unrelated receipts appear in history",
+      "why": "Scope the history query to one order line."
+    },
+    {
+      "file": "src/main/resources/static/display.js",
+      "before": "Math.round(receipt.cents / 100)",
+      "after": "receipt.cents / 100",
+      "issue": "Customer sees whole-dollar credits",
+      "why": "Preserve cents when converting to dollars."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Single return",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/102",
+            "body": {
+              "units": 1,
+              "requestId": "a"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 1200
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Two discounted items",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/101",
+            "body": {
+              "units": 2,
+              "requestId": "b"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 3190
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Separate order histories",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/101",
+            "body": {
+              "units": 1,
+              "requestId": "c"
+            }
+          },
+          {
+            "path": "/api/returns/102"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 1595
+          }
+        },
+        {
+          "status": 200,
+          "body": []
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Receipt with cents",
+      "input": {
+        "view": {
+          "cents": 1595
+        }
+      },
+      "expected": "$15.95",
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Reject excess units",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/104",
+            "body": {
+              "units": 2,
+              "requestId": "x"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "too many units"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Three socks",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/103",
+            "body": {
+              "units": 3,
+              "requestId": "f"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 2247
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "No cross-line activity",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/102",
+            "body": {
+              "units": 1,
+              "requestId": "z"
+            }
+          },
+          {
+            "path": "/api/returns/104"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "units": 1
+          }
+        },
+        {
+          "status": 200,
+          "body": []
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Sub-dollar amount",
+      "input": {
+        "view": {
+          "cents": 7
+        }
+      },
+      "expected": "$0.07",
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Idempotent replay",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/104",
+            "body": {
+              "units": 1,
+              "requestId": "y"
+            }
+          },
+          {
+            "path": "/api/returns/104",
+            "body": {
+              "units": 1,
+              "requestId": "y"
+            }
+          },
+          {
+            "path": "/api/returns/104"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 4999
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "cents": 4999
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "requestId": "y"
+            }
+          ]
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Reused key",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/102",
+            "body": {
+              "units": 2,
+              "requestId": "one"
+            }
+          },
+          {
+            "path": "/api/returns/102",
+            "body": {
+              "units": 1,
+              "requestId": "one"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "cents": 2400
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "request already used"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "No partial mutation",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/returns/105",
+            "body": {
+              "units": 3,
+              "requestId": "z"
+            }
+          },
+          {
+            "path": "/api/returns/105"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "too many units"
+          }
+        },
+        {
+          "status": 200,
+          "body": []
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Exact dollars",
+      "input": {
+        "view": {
+          "cents": 3000
+        }
+      },
+      "expected": "$30.00",
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

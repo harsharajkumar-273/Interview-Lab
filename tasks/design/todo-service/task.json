@@ -1,0 +1,60 @@
+{
+  "id": "todo-service",
+  "round": "design",
+  "title": "Design a To-Do Service API (Entry Level)",
+  "subtitle": "Your first backend design: CRUD, a schema, a cache, and one honest scaling answer",
+  "difficulty": "L3",
+  "level": "entry",
+  "timeBudgetMin": 30,
+  "languages": [],
+  "tags": ["entry-level", "api-design", "database", "caching"],
+  "companies": ["Amazon", "Microsoft", "Stripe"],
+  "accent": "api",
+  "brief": "Design the backend for a to-do app: users create lists and tasks, mark them done, and read their board quickly. Entry-level round — the API and schema are the point, not worldwide scale.",
+  "visibleCases": 0,
+  "hints": [
+    "Start with the API table: method, path, request, response, status code. Five endpoints is enough.",
+    "Then the schema: what is a row, what is a foreign key, what index do the reads need?",
+    "The board is read far more than it is written. Say what that buys you and where the cache goes.",
+    "One server, one database, one cache. If you add a queue, be able to say exactly what it is for."
+  ],
+  "followUps": [
+    "Which endpoint is called most often, and how would you know?",
+    "A user has 10,000 tasks. What breaks in your API first?",
+    "Two devices mark the same task done at the same time. What happens?",
+    "How do you stop one user reading another user's list?"
+  ],
+  "evaluationFocus": [
+    "Writes the API contract before the database schema",
+    "Designs a schema with the right primary keys, foreign keys and one useful index",
+    "Explains read-heavy caching with a cache key and an invalidation rule",
+    "Enforces authorisation on every endpoint, not just the visible ones",
+    "Keeps the design to the size of the problem"
+  ],
+  "clarifications": [
+    {
+      "q": "How many users?",
+      "a": "Assume 100,000 users, 100 tasks each, 10 board loads per user per day. You can do the math in your head."
+    },
+    {
+      "q": "Web, mobile or both?",
+      "a": "Both, over a JSON API. No offline sync."
+    },
+    {
+      "q": "Do we need collaboration or sharing?",
+      "a": "No. Every list belongs to exactly one user. That is the whole permission model."
+    },
+    {
+      "q": "Any real-time updates?",
+      "a": "No. Polling or refresh is fine; say what you would do if it were required, in one sentence."
+    },
+    {
+      "q": "Do we need search?",
+      "a": "Filter by status and sort by due date. Full-text search is a non-goal."
+    },
+    {
+      "q": "What about auth?",
+      "a": "Assume an auth token identifies the user. Your job is to use that identity correctly on every endpoint."
+    }
+  ]
+}

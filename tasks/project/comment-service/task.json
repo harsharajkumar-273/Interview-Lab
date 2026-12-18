@@ -1,0 +1,67 @@
+{
+  "id": "comment-service",
+  "round": "project",
+  "title": "Thread-safe Comment and Reply Service",
+  "subtitle": "Threaded comments, cursor pagination that survives inserts, and soft deletes that keep threads readable",
+  "difficulty": "L4",
+  "timeBudgetMin": 70,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["concurrency", "pagination", "soft-delete", "api-design", "validation"],
+  "companies": ["Meta", "Reddit", "Google", "LinkedIn"],
+  "accent": "concurrency",
+  "brief": "Build the comment core behind a feed post: one level of replies, oldest-first threads, cursor pagination that does not duplicate or skip when new comments arrive mid-scroll, and soft deletes that keep a threaded conversation readable without leaking deleted text. Ids, counts and threads must stay exact while eight threads post at once.",
+  "visibleCases": 2,
+  "hints": [
+    "Pagination is a position in creation order, not an offset. An offset cursor silently skips a comment the moment somebody posts while you are scrolling.",
+    "A cursor has to outlive the item it points at: deleting the comment a client just paginated past must not break its next page.",
+    "The spec pins what a deleted comment with replies looks like. Decide how you store it - a boolean, or a separate tombstone record - but write the whole policy down before the delete path, including the thread that just lost its last reply.",
+    "An id generator is shared mutable state. Two threads that both read the counter and then increment it will hand out the same id twice."
+  ],
+  "followUps": [
+    "Your listing walks the whole post on every page. What index would you keep for a post with two million comments?",
+    "A client holds a cursor for ten minutes while a hundred comments are deleted. What should the next page return, and why must the cursor keep working after the comment it names is gone?",
+    "How would you expose comment counts for a feed without counting two million comments per request?",
+    "Where does the lock go on the write path, and what would you shard before this service hits a wall?"
+  ],
+  "evaluationFocus": [
+    "Do they model the thread as one level with explicit parent rules, or muddle replies into the top-level list?",
+    "Do they see pagination as a stable position and think about inserts and deletes mid-walk?",
+    "Do they state the soft-delete policy precisely, including what happens to a thread whose replies are all deleted?",
+    "Do they treat the id counter and the per-post list as shared state that needs one atomic section?",
+    "Do they normalise and validate the body rather than storing raw input?"
+  ],
+  "clarifications": [
+    {
+      "q": "Can a reply have replies of its own?",
+      "a": "No. Two levels only: top-level comments and their replies. A parentId that points at a reply is an error, and it must name parentId in the message."
+    },
+    {
+      "q": "What exactly does delete do to a comment with replies?",
+      "a": "The comment becomes a tombstone: it keeps its place and its replies, its body becomes an empty string and deleted is true. A comment with no replies disappears from the listing entirely, and a tombstone whose last reply is deleted disappears too. A thread only survives while it has something left to read."
+    },
+    {
+      "q": "Is delete idempotent?",
+      "a": "Yes. Deleting a comment twice succeeds and changes nothing the second time; deleting an id that never existed raises and names commentId."
+    },
+    {
+      "q": "What is the cursor made of?",
+      "a": "The commentId of the last item the client received - the next page starts after it. That works because ids are sequential: a comment's number is its creation order in the whole service. Pinned so the suite can walk pages in four languages; in production you would sign and encode it."
+    },
+    {
+      "q": "What happens if a page ends exactly at the last comment?",
+      "a": "nextCursor is null. It is also null when the page is short. You return a cursor only when something is left to read."
+    },
+    {
+      "q": "What does list return for a post nobody has commented on?",
+      "a": "An empty items array and a null nextCursor. Unknown posts are not an error; posts are implicit."
+    },
+    {
+      "q": "Do I store the body as given?",
+      "a": "No. Trim the surrounding whitespace, reject anything empty after trimming, and reject more than 500 characters. What you store is what you list."
+    },
+    {
+      "q": "What is _audit for?",
+      "a": "It exposes adds, deletes, lists and distinctIds so the concurrency case can prove that 400 parallel posts produced 400 distinct ids and lost nothing."
+    }
+  ]
+}

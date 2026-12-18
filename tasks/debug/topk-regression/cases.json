@@ -1,0 +1,968 @@
+{
+  "version": 1,
+  "note": "Counts and orderings are asserted from the contract (count descending, then item ascending), never from an implementation quirk. The aggregate cases assert that the counters stay linear over 2000 calls; the heavy hitter case uses bulk increments so that a 2000-occurrence fixture stays readable.",
+  "cases": [
+    {
+      "id": "counts-small-fixture",
+      "name": "push returns the running count and top orders by count",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "checkout"
+          },
+          "expect": {
+            "count": 1,
+            "distinct": 1
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "checkout"
+          },
+          "expect": {
+            "count": 2,
+            "distinct": 1
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "search"
+          },
+          "expect": {
+            "count": 1,
+            "distinct": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "checkout",
+                "count": 2
+              },
+              {
+                "item": "search",
+                "count": 1
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 2,
+            "total": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "tie-break-lexicographic",
+      "name": "Equal counts come back in ascending item order",
+      "visible": true,
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "pear",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "apple",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "zebra",
+            "count": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 3
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "apple",
+                "count": 2
+              },
+              {
+                "item": "pear",
+                "count": 2
+              },
+              {
+                "item": "zebra",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "apple",
+                "count": 2
+              },
+              {
+                "item": "pear",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 3,
+            "total": 6
+          }
+        }
+      ]
+    },
+    {
+      "id": "tie-break-numeric-looking-items",
+      "name": "Tie-break is a string comparison, not a numeric one",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "item9",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "item100",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "item10",
+            "count": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 3
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "item10",
+                "count": 2
+              },
+              {
+                "item": "item100",
+                "count": 2
+              },
+              {
+                "item": "item9",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 1
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "item10",
+                "count": 2
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "insertion-order-is-not-the-tiebreak",
+      "name": "A later item with the same count still sorts first by name",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "zulu"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "alpha"
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "alpha",
+                "count": 1
+              },
+              {
+                "item": "zulu",
+                "count": 1
+              }
+            ]
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "zulu"
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "zulu",
+                "count": 2
+              },
+              {
+                "item": "alpha",
+                "count": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "ordering-follows-counts",
+      "name": "Leaders change as counts overtake each other",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "a",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "b",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "c",
+            "count": 1
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "a",
+                "count": 2
+              },
+              {
+                "item": "b",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "c",
+            "count": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "c",
+                "count": 3
+              },
+              {
+                "item": "a",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "b"
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "b",
+                "count": 3
+              },
+              {
+                "item": "c",
+                "count": 3
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 3
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "b",
+                "count": 3
+              },
+              {
+                "item": "c",
+                "count": 3
+              },
+              {
+                "item": "a",
+                "count": 2
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 3,
+            "total": 8
+          }
+        }
+      ]
+    },
+    {
+      "id": "single-item",
+      "name": "One repeated item is its own leaderboard",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "only",
+            "count": 3
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 1
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "only",
+                "count": 3
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 1,
+            "total": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "k-larger-than-distinct",
+      "name": "k larger than the number of distinct items returns them all",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "gamma",
+            "count": 3
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "beta",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "alpha",
+            "count": 1
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "gamma",
+                "count": 3
+              },
+              {
+                "item": "beta",
+                "count": 2
+              },
+              {
+                "item": "alpha",
+                "count": 1
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 3
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "gamma",
+                "count": 3
+              },
+              {
+                "item": "beta",
+                "count": 2
+              },
+              {
+                "item": "alpha",
+                "count": 1
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "k-zero",
+      "name": "k = 0 returns an empty list and does not raise",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "anything",
+            "count": 4
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 0
+          },
+          "expect": {
+            "items": []
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 1,
+            "total": 4
+          }
+        }
+      ]
+    },
+    {
+      "id": "k-negative-rejected",
+      "name": "A negative k is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "top",
+      "args": {
+        "k": -1
+      },
+      "expectError": "k must be"
+    },
+    {
+      "id": "k-fractional-rejected",
+      "name": "A fractional k is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "top",
+      "args": {
+        "k": 2.5
+      },
+      "expectError": "k must be"
+    },
+    {
+      "id": "count-negative-rejected",
+      "name": "A negative increment is rejected",
+      "weight": 2,
+      "mode": "call",
+      "op": "push",
+      "args": {
+        "item": "x",
+        "count": -3
+      },
+      "expectError": "count"
+    },
+    {
+      "id": "count-zero-rejected",
+      "name": "A zero increment is rejected",
+      "weight": 2,
+      "mode": "call",
+      "op": "push",
+      "args": {
+        "item": "x",
+        "count": 0
+      },
+      "expectError": "count"
+    },
+    {
+      "id": "count-fractional-rejected",
+      "name": "A fractional increment is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "push",
+      "args": {
+        "item": "x",
+        "count": 1.5
+      },
+      "expectError": "count"
+    },
+    {
+      "id": "item-empty-rejected",
+      "name": "An empty item is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "push",
+      "args": {
+        "item": "",
+        "count": 1
+      },
+      "expectError": "item"
+    },
+    {
+      "id": "bulk-increments-accumulate",
+      "name": "push(item, n) adds to the counter instead of replacing it",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "bulk",
+            "count": 5
+          },
+          "expect": {
+            "count": 5,
+            "distinct": 1
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "bulk",
+            "count": 3
+          },
+          "expect": {
+            "count": 8,
+            "distinct": 1
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "other"
+          },
+          "expect": {
+            "count": 1,
+            "distinct": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 1
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "bulk",
+                "count": 8
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 2,
+            "total": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "rejected-push-is-a-no-op",
+      "name": "Rejected calls leave counts, distinct and total untouched",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "kept",
+            "count": 2
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "ghost",
+            "count": 0
+          },
+          "expectError": "count"
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "kept",
+            "count": -1
+          },
+          "expectError": "count"
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "",
+            "count": 1
+          },
+          "expectError": "item"
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": -2
+          },
+          "expectError": "k must be"
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 1,
+            "total": 2
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 5
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "kept",
+                "count": 2
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "running-count-is-linear",
+      "name": "2000 pushes of one item keep the counter exactly linear",
+      "weight": 2,
+      "mode": "aggregate",
+      "op": "push",
+      "args": {
+        "item": "hot"
+      },
+      "count": 2000,
+      "assert": [
+        {
+          "path": "count",
+          "distribution": "uniform",
+          "bins": 10,
+          "min": 1,
+          "max": 2001,
+          "tolerance": 0.05
+        },
+        {
+          "path": "distinct",
+          "rate": 1,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "distinct-counting-is-exact",
+      "name": "2000 distinct items count 2000 distinct items",
+      "weight": 1,
+      "mode": "aggregate",
+      "op": "push",
+      "args": {
+        "item": "user-{i}"
+      },
+      "count": 2000,
+      "assert": [
+        {
+          "path": "distinct",
+          "distribution": "uniform",
+          "bins": 10,
+          "min": 1,
+          "max": 2001,
+          "tolerance": 0.05
+        },
+        {
+          "path": "count",
+          "rate": 1,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "heavy-hitters-exact-top3",
+      "name": "2000 occurrences produce an exact top 3, tie at the boundary included",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "push",
+          "args": {
+            "item": "alpha",
+            "count": 700
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "beta",
+            "count": 500
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "gamma",
+            "count": 350
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "delta",
+            "count": 350
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon",
+            "count": 90
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "push",
+          "args": {
+            "item": "epsilon"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "distinct": 5,
+            "total": 2000
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 3
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "alpha",
+                "count": 700
+              },
+              {
+                "item": "beta",
+                "count": 500
+              },
+              {
+                "item": "delta",
+                "count": 350
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 5
+          },
+          "expect": {
+            "items": [
+              {
+                "item": "alpha",
+                "count": 700
+              },
+              {
+                "item": "beta",
+                "count": 500
+              },
+              {
+                "item": "delta",
+                "count": 350
+              },
+              {
+                "item": "gamma",
+                "count": 350
+              },
+              {
+                "item": "epsilon",
+                "count": 100
+              }
+            ]
+          }
+        },
+        {
+          "op": "top",
+          "args": {
+            "k": 0
+          },
+          "expect": {
+            "items": []
+          }
+        }
+      ]
+    }
+  ]
+}

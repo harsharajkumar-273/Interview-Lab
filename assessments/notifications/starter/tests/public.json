@@ -1,0 +1,108 @@
+[
+  {
+    "name": "Success",
+    "input": [
+      [
+        1,
+        "sms",
+        [
+          200
+        ]
+      ]
+    ],
+    "expected": [
+      {
+        "state": "sent",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "name": "Rate limit",
+    "input": [
+      [
+        1,
+        "sms",
+        [
+          429,
+          204
+        ]
+      ]
+    ],
+    "expected": [
+      {
+        "state": "sent",
+        "attempts": 2
+      }
+    ]
+  },
+  {
+    "name": "Retry cap",
+    "input": [
+      [
+        1,
+        "sms",
+        [
+          500,
+          503,
+          500,
+          201
+        ]
+      ]
+    ],
+    "expected": [
+      {
+        "state": "failed",
+        "attempts": 3
+      }
+    ]
+  },
+  {
+    "name": "Different channels",
+    "input": [
+      [
+        1,
+        "sms",
+        [
+          200
+        ]
+      ],
+      [
+        1,
+        "mail",
+        [
+          202
+        ]
+      ]
+    ],
+    "expected": [
+      {
+        "state": "sent",
+        "attempts": 1
+      },
+      {
+        "state": "sent",
+        "attempts": 1
+      }
+    ]
+  },
+  {
+    "name": "Permanent failure",
+    "input": [
+      [
+        1,
+        "mail",
+        [
+          403,
+          200
+        ]
+      ]
+    ],
+    "expected": [
+      {
+        "state": "failed",
+        "attempts": 1
+      }
+    ]
+  }
+]

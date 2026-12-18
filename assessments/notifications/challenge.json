@@ -1,0 +1,315 @@
+{
+  "id": "notifications",
+  "title": "Notification worker",
+  "minutes": 60,
+  "brief": "An outage produced repeated notifications. Failed deliveries stopped retrying, and some customers never received receipts on their second channel.",
+  "patches": [
+    {
+      "file": "src/store/outbox.js",
+      "before": "  key(id, channel) { return String(id); }",
+      "after": "  key(id, channel) { return JSON.stringify([id, channel]); }",
+      "issue": "SMS disappears after email delivery",
+      "why": "Include the channel in the delivery identity."
+    },
+    {
+      "file": "src/worker/policy.js",
+      "before": "exports.transient = status => (status >= 500 && status < 600);",
+      "after": "exports.transient = status => status === 429 || (status >= 500 && status < 600);",
+      "issue": "Rate-limited jobs never recover",
+      "why": "Rate limiting is a retryable response."
+    },
+    {
+      "file": "src/worker/deliver.js",
+      "before": "    if (attempts > policy.MAX_ATTEMPTS) break;",
+      "after": "    if (attempts >= policy.MAX_ATTEMPTS) break;",
+      "issue": "The worker exceeds its budget",
+      "why": "Enforce the cap before sending again."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Success",
+      "input": [
+        [
+          1,
+          "sms",
+          [
+            200
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 1
+        }
+      ],
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Rate limit",
+      "input": [
+        [
+          1,
+          "sms",
+          [
+            429,
+            204
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 2
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Retry cap",
+      "input": [
+        [
+          1,
+          "sms",
+          [
+            500,
+            503,
+            500,
+            201
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "failed",
+          "attempts": 3
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Different channels",
+      "input": [
+        [
+          1,
+          "sms",
+          [
+            200
+          ]
+        ],
+        [
+          1,
+          "mail",
+          [
+            202
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 1
+        },
+        {
+          "state": "sent",
+          "attempts": 1
+        }
+      ],
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Permanent failure",
+      "input": [
+        [
+          1,
+          "mail",
+          [
+            403,
+            200
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "failed",
+          "attempts": 1
+        }
+      ],
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Duplicate",
+      "input": [
+        [
+          1,
+          "sms",
+          [
+            201
+          ]
+        ],
+        [
+          1,
+          "sms",
+          [
+            200
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 1
+        },
+        {
+          "state": "duplicate",
+          "attempts": 0
+        }
+      ],
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Recovered",
+      "input": [
+        [
+          1,
+          "a",
+          [
+            500,
+            429,
+            200
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 3
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Queued again",
+      "input": [
+        [
+          1,
+          "m",
+          [
+            503
+          ]
+        ],
+        [
+          1,
+          "m",
+          [
+            204
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "failed",
+          "attempts": 1
+        },
+        {
+          "state": "sent",
+          "attempts": 1
+        }
+      ],
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Fourth attempt",
+      "input": [
+        [
+          1,
+          "x",
+          [
+            501,
+            502,
+            503,
+            504
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "failed",
+          "attempts": 3
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Different channels after retry",
+      "input": [
+        [
+          1,
+          "a",
+          [
+            500,
+            200
+          ]
+        ],
+        [
+          1,
+          "b",
+          [
+            202
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 2
+        },
+        {
+          "state": "sent",
+          "attempts": 1
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Double throttle",
+      "input": [
+        [
+          1,
+          "a",
+          [
+            429,
+            429,
+            200
+          ]
+        ]
+      ],
+      "expected": [
+        {
+          "state": "sent",
+          "attempts": 3
+        }
+      ],
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Empty queue",
+      "input": [],
+      "expected": [],
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

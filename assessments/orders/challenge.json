@@ -1,0 +1,519 @@
+{
+  "id": "orders",
+  "title": "Order intake",
+  "minutes": 60,
+  "brief": "The payments team found duplicate charges after network retries. Some merchants also see orders from a different storefront. Repair the request pipeline.",
+  "patches": [
+    {
+      "file": "src/domain/identity.js",
+      "before": "exports.scope = ({ shop, key }) => key;",
+      "after": "exports.scope = ({ shop, key }) => JSON.stringify([shop, key]);",
+      "issue": "Storefronts share receipts",
+      "why": "Use a collision-safe composite identity."
+    },
+    {
+      "file": "src/domain/identity.js",
+      "before": "  receipt.order === request.order;",
+      "after": "  receipt.order === request.order && receipt.cents === request.cents;",
+      "issue": "A changed amount is silently accepted",
+      "why": "Compare all payment fields."
+    },
+    {
+      "file": "src/services/accept.js",
+      "before": "  if (saved) return matches(saved, request) ? ledger.charge(request) : 'conflict';",
+      "after": "  if (saved) return matches(saved, request) ? saved : 'conflict';",
+      "issue": "Retries create new payments",
+      "why": "Return the existing receipt without side effects."
+    }
+  ],
+  "cases": [
+    {
+      "name": "New order",
+      "input": [
+        [
+          "a",
+          "k",
+          1,
+          10
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 10
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a",
+            "order": 1,
+            "cents": 10
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Retry",
+      "input": [
+        [
+          "a",
+          "k",
+          1,
+          10
+        ],
+        [
+          "a",
+          "k",
+          1,
+          10
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 10
+          },
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 10
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a",
+            "order": 1,
+            "cents": 10
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Another shop",
+      "input": [
+        [
+          "a",
+          "k",
+          1,
+          10
+        ],
+        [
+          "b",
+          "k",
+          2,
+          15
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 10
+          },
+          {
+            "id": "ch_2",
+            "order": 2,
+            "cents": 15
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a",
+            "order": 1,
+            "cents": 10
+          },
+          {
+            "id": "ch_2",
+            "shop": "b",
+            "order": 2,
+            "cents": 15
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Changed cents",
+      "input": [
+        [
+          "a",
+          "k",
+          1,
+          10
+        ],
+        [
+          "a",
+          "k",
+          1,
+          11
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 10
+          },
+          "conflict"
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a",
+            "order": 1,
+            "cents": 10
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Free order",
+      "input": [
+        [
+          "a",
+          "p",
+          1,
+          0
+        ]
+      ],
+      "expected": {
+        "responses": [
+          "invalid"
+        ],
+        "charges": []
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Retry after decline",
+      "input": [
+        [
+          "a",
+          "p",
+          2,
+          -1
+        ],
+        [
+          "a",
+          "p",
+          2,
+          55
+        ]
+      ],
+      "expected": {
+        "responses": [
+          "invalid",
+          {
+            "id": "ch_1",
+            "order": 2,
+            "cents": 55
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a",
+            "order": 2,
+            "cents": 55
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Key reuse",
+      "input": [
+        [
+          "x",
+          "m",
+          1,
+          15
+        ],
+        [
+          "x",
+          "m",
+          2,
+          15
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 15
+          },
+          "conflict"
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "x",
+            "order": 1,
+            "cents": 15
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Punctuation",
+      "input": [
+        [
+          "a:b",
+          "c",
+          3,
+          5
+        ],
+        [
+          "a",
+          "b:c",
+          3,
+          6
+        ],
+        [
+          "a",
+          "c",
+          3,
+          7
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 3,
+            "cents": 5
+          },
+          {
+            "id": "ch_2",
+            "order": 3,
+            "cents": 6
+          },
+          {
+            "id": "ch_3",
+            "order": 3,
+            "cents": 7
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "a:b",
+            "order": 3,
+            "cents": 5
+          },
+          {
+            "id": "ch_2",
+            "shop": "a",
+            "order": 3,
+            "cents": 6
+          },
+          {
+            "id": "ch_3",
+            "shop": "a",
+            "order": 3,
+            "cents": 7
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Parallel shops",
+      "input": [
+        [
+          "x",
+          "k",
+          2,
+          33
+        ],
+        [
+          "y",
+          "k",
+          3,
+          35
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 2,
+            "cents": 33
+          },
+          {
+            "id": "ch_2",
+            "order": 3,
+            "cents": 35
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "x",
+            "order": 2,
+            "cents": 33
+          },
+          {
+            "id": "ch_2",
+            "shop": "y",
+            "order": 3,
+            "cents": 35
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Many retries",
+      "input": [
+        [
+          "b",
+          "f",
+          1,
+          42
+        ],
+        [
+          "b",
+          "f",
+          1,
+          42
+        ],
+        [
+          "b",
+          "f",
+          1,
+          42
+        ],
+        [
+          "b",
+          "f",
+          1,
+          42
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 42
+          },
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 42
+          },
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 42
+          },
+          {
+            "id": "ch_1",
+            "order": 1,
+            "cents": 42
+          }
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "b",
+            "order": 1,
+            "cents": 42
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Amount mismatch",
+      "input": [
+        [
+          "b",
+          "f",
+          2,
+          3
+        ],
+        [
+          "b",
+          "f",
+          2,
+          6
+        ]
+      ],
+      "expected": {
+        "responses": [
+          {
+            "id": "ch_1",
+            "order": 2,
+            "cents": 3
+          },
+          "conflict"
+        ],
+        "charges": [
+          {
+            "id": "ch_1",
+            "shop": "b",
+            "order": 2,
+            "cents": 3
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "No requests",
+      "input": [],
+      "expected": {
+        "responses": [],
+        "charges": []
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Fractional cents",
+      "input": [
+        [
+          "z",
+          "q",
+          1,
+          4.4
+        ]
+      ],
+      "expected": {
+        "responses": [
+          "invalid"
+        ],
+        "charges": []
+      },
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

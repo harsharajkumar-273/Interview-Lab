@@ -1,0 +1,15 @@
+.env
+node_modules/
+sessions/
+.cache/
+*.log
+.DS_Store
+__pycache__/
+*.pyc
+
+imports/
+assessments/spring-*/starter/target/
+assessments/spring-*/starter/data/
+
+assessments/pg-*/starter/target/
+assessments/pg-*/starter/src/main/resources/static/bundle.js

@@ -1,0 +1,1704 @@
+{
+  "version": 1,
+  "note": "Exact-shape suite. Ids are contractual (decimal creation numbers), so listing results are compared field by field; cursor pages are walked with literal cursors to prove that insertions never shift a page.",
+  "cases": [
+    {
+      "id": "add-and-list-shape",
+      "name": "A posted comment comes back with the documented shape",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "first post"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expectContains": "first post"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "first post",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 1,
+            "topLevel": 1,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 1
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "adds": 1,
+            "deletes": 0,
+            "lists": 2,
+            "distinctIds": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "body-normalised",
+      "name": "The stored body is the trimmed body",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "   spaced out   "
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5
+          },
+          "expectContains": "\"spaced out\""
+        }
+      ]
+    },
+    {
+      "id": "validation-fields",
+      "name": "Empty, blank and oversized bodies and blank fields are rejected",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": ""
+          },
+          "expectError": "body"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "     "
+          },
+          "expectError": "body"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+          },
+          "expectError": "body"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "   ",
+            "body": "hi"
+          },
+          "expectError": "authorId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "   ",
+            "authorId": "u1",
+            "body": "hi"
+          },
+          "expectError": "postId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "ok"
+          },
+          "expectShape": {
+            "commentId": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "adds": 1,
+            "deletes": 0,
+            "lists": 0,
+            "distinctIds": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "validation-parent-nesting",
+      "name": "Replies are one level deep, need a real parent, and never attach to a removed comment",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "top level"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "a reply",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "reply to a reply",
+            "parentId": "2"
+          },
+          "expectError": "parentId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "missing parent",
+            "parentId": "99"
+          },
+          "expectError": "parentId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "zero parent",
+            "parentId": "0"
+          },
+          "expectError": "parentId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "gone soon"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "3"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "reply to a removed comment",
+            "parentId": "3"
+          },
+          "expectError": "parentId"
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 2,
+            "topLevel": 1,
+            "replies": 1,
+            "deleted": 0,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "parent-must-be-same-post",
+      "name": "A comment in one post cannot parent a comment in another",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "in post one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p2",
+            "authorId": "u1",
+            "body": "cross post",
+            "parentId": "1"
+          },
+          "expectError": "parentId"
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p2"
+          },
+          "expect": {
+            "postId": "p2",
+            "comments": 0,
+            "topLevel": 0,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "ordering-creation",
+      "name": "Top-level comments list oldest first",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "A"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "B"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "C"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "A",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "B",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "3",
+                "authorId": "u1",
+                "body": "C",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "ordering-replies",
+      "name": "Replies stay attached to their parent, oldest first",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "thread"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "first reply",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "second reply",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "thread",
+                "deleted": false,
+                "replies": [
+                  {
+                    "commentId": "2",
+                    "authorId": "u2",
+                    "body": "first reply"
+                  },
+                  {
+                    "commentId": "3",
+                    "authorId": "u3",
+                    "body": "second reply"
+                  }
+                ]
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 3,
+            "topLevel": 1,
+            "replies": 2,
+            "deleted": 0,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "pagination-three-pages",
+      "name": "A three-page walk returns every comment exactly once",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "two"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "three"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "four"
+          },
+          "expect": {
+            "commentId": "4"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "five"
+          },
+          "expect": {
+            "commentId": "5"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "six"
+          },
+          "expect": {
+            "commentId": "6"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "one",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "two",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": "2"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2,
+            "cursor": "2"
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "3",
+                "authorId": "u1",
+                "body": "three",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "4",
+                "authorId": "u1",
+                "body": "four",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": "4"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2,
+            "cursor": "4"
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "5",
+                "authorId": "u1",
+                "body": "five",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "6",
+                "authorId": "u1",
+                "body": "six",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 4,
+            "cursor": "4"
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "5",
+                "authorId": "u1",
+                "body": "five",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "6",
+                "authorId": "u1",
+                "body": "six",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "pagination-stable-under-insert",
+      "name": "Comments inserted mid-walk neither duplicate nor skip a page",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "two"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "three"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "one",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "two",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "four"
+          },
+          "expect": {
+            "commentId": "4"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "five"
+          },
+          "expect": {
+            "commentId": "5"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2,
+            "cursor": "2"
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "3",
+                "authorId": "u1",
+                "body": "three",
+                "deleted": false,
+                "replies": []
+              },
+              {
+                "commentId": "4",
+                "authorId": "u2",
+                "body": "four",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": "4"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 5,
+            "topLevel": 5,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "pagination-cursor-is-position",
+      "name": "A cursor is a position: replies shift it and a past-the-end cursor is empty",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "thread"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "reply",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "third"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "fourth"
+          },
+          "expect": {
+            "commentId": "4"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "thread",
+                "deleted": false,
+                "replies": [
+                  {
+                    "commentId": "2",
+                    "authorId": "u2",
+                    "body": "reply"
+                  }
+                ]
+              },
+              {
+                "commentId": "3",
+                "authorId": "u1",
+                "body": "third",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": "3"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2,
+            "cursor": "3"
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "4",
+                "authorId": "u1",
+                "body": "fourth",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 2,
+            "cursor": "99"
+          },
+          "expect": {
+            "items": [],
+            "nextCursor": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "pagination-validation",
+      "name": "Bad limits and bad cursors are rejected",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 0
+          },
+          "expectError": "limit"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 101
+          },
+          "expectError": "limit"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": -1
+          },
+          "expectError": "limit"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5,
+            "cursor": "abc"
+          },
+          "expectError": "cursor"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5,
+            "cursor": "0"
+          },
+          "expectError": "cursor"
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5,
+            "cursor": ""
+          },
+          "expectError": "cursor"
+        }
+      ]
+    },
+    {
+      "id": "delete-removes-childless",
+      "name": "A deleted comment with no replies disappears from the listing",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "two"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "two",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 1,
+            "topLevel": 1,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-tombstones-threaded",
+      "name": "A deleted comment with replies stays as an empty tombstone",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "parent body"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "child body",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "",
+                "deleted": true,
+                "replies": [
+                  {
+                    "commentId": "2",
+                    "authorId": "u2",
+                    "body": "child body"
+                  }
+                ]
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 1,
+            "topLevel": 0,
+            "replies": 1,
+            "deleted": 1,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "reply-to-tombstone-allowed",
+      "name": "A tombstone still accepts replies, so its thread keeps growing",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "parent body"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "child body",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "after deletion",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "",
+                "deleted": true,
+                "replies": [
+                  {
+                    "commentId": "2",
+                    "authorId": "u2",
+                    "body": "child body"
+                  },
+                  {
+                    "commentId": "3",
+                    "authorId": "u3",
+                    "body": "after deletion"
+                  }
+                ]
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 2,
+            "topLevel": 0,
+            "replies": 2,
+            "deleted": 1,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-reply",
+      "name": "Deleting a reply removes it from its parent's thread",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "thread"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "keep me",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u3",
+            "body": "second reply",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "3"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "2"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "1",
+                "authorId": "u1",
+                "body": "thread",
+                "deleted": false,
+                "replies": [
+                  {
+                    "commentId": "3",
+                    "authorId": "u3",
+                    "body": "second reply"
+                  }
+                ]
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 2,
+            "topLevel": 1,
+            "replies": 1,
+            "deleted": 0,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-cascade-removes-orphan",
+      "name": "A tombstone whose last reply is deleted leaves the listing",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "never-used",
+            "limit": 5
+          },
+          "expect": {
+            "items": [],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "parent body"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u2",
+            "body": "child body",
+            "parentId": "1"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 1,
+            "topLevel": 0,
+            "replies": 1,
+            "deleted": 1,
+            "visible": 1
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "2"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 10
+          },
+          "expect": {
+            "items": [],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 0,
+            "topLevel": 0,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-idempotent-and-unknown",
+      "name": "Deleting twice is a no-op; deleting an unknown id raises",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "42"
+          },
+          "expectError": "commentId"
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "hello"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 0,
+            "topLevel": 0,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 0
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "adds": 1,
+            "deletes": 2,
+            "lists": 0,
+            "distinctIds": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "per-post-isolation",
+      "name": "A delete in one post never disturbs another",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p2",
+            "authorId": "u1",
+            "body": "two"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p2",
+            "limit": 5
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "two",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "1"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p2",
+            "limit": 5
+          },
+          "expect": {
+            "items": [
+              {
+                "commentId": "2",
+                "authorId": "u1",
+                "body": "two",
+                "deleted": false,
+                "replies": []
+              }
+            ],
+            "nextCursor": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 0,
+            "topLevel": 0,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 0
+          }
+        },
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p2"
+          },
+          "expect": {
+            "postId": "p2",
+            "comments": 1,
+            "topLevel": 1,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-counters",
+      "name": "Audit counters track adds, deletes, lists and distinct ids",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "one"
+          },
+          "expect": {
+            "commentId": "1"
+          }
+        },
+        {
+          "op": "add_comment",
+          "args": {
+            "postId": "p1",
+            "authorId": "u1",
+            "body": "two"
+          },
+          "expect": {
+            "commentId": "2"
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5
+          },
+          "expectContains": "one"
+        },
+        {
+          "op": "delete_comment",
+          "args": {
+            "commentId": "2"
+          },
+          "expect": {
+            "ok": true
+          }
+        },
+        {
+          "op": "list_comments",
+          "args": {
+            "postId": "p1",
+            "limit": 5
+          },
+          "expectContains": "one"
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "adds": 2,
+            "deletes": 1,
+            "lists": 2,
+            "distinctIds": 2
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrent-adds",
+      "name": "8 threads x 50 parallel adds produce 400 distinct ids and no loss",
+      "weight": 3,
+      "mode": "concurrency",
+      "threads": 8,
+      "iterations": 50,
+      "op": "add_comment",
+      "args": {
+        "postId": "p1",
+        "authorId": "u1",
+        "body": "hello"
+      },
+      "then": [
+        {
+          "op": "_state",
+          "args": {
+            "postId": "p1"
+          },
+          "expect": {
+            "postId": "p1",
+            "comments": 400,
+            "topLevel": 400,
+            "replies": 0,
+            "deleted": 0,
+            "visible": 400
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "adds": 400,
+            "deletes": 0,
+            "lists": 0,
+            "distinctIds": 400
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    }
+  ]
+}

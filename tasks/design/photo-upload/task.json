@@ -1,0 +1,60 @@
+{
+  "id": "photo-upload",
+  "round": "design",
+  "title": "Design Photo Upload and Delivery (Entry Level)",
+  "subtitle": "Where bytes go, where metadata goes, and why they are not the same store",
+  "difficulty": "L3",
+  "level": "entry",
+  "timeBudgetMin": 30,
+  "languages": [],
+  "tags": ["entry-level", "storage", "cdn", "basics"],
+  "companies": ["Meta", "Google", "Dropbox"],
+  "accent": "storage",
+  "brief": "Design a photo upload and viewing feature: users upload an image, see it in their gallery, and share a link. Entry-level round — the interview is about separating blobs from metadata and knowing where the bytes get served from.",
+  "visibleCases": 0,
+  "hints": [
+    "Two different things are being stored: the image bytes, and the facts about the image. Say where each one lives.",
+    "Upload and download have completely different shapes. Draw both paths separately.",
+    "Where does the byte transfer happen - through your server or directly to storage? Say which and why.",
+    "A shared link must work for someone not logged in. What does that force you to decide?"
+  ],
+  "followUps": [
+    "Walk me through an upload from the phone to the point where the photo shows in the gallery.",
+    "What does the client send to your API, and what does your API never touch?",
+    "What happens if the same photo is uploaded twice?",
+    "A user uploads a 50MB file but the limit is 10MB. Where do you stop it?"
+  ],
+  "evaluationFocus": [
+    "Separates blob storage from metadata storage, with a reason",
+    "Explains why the API returns an upload target instead of accepting the bytes",
+    "Describes the read path including caching and signed or public links",
+    "Handles size limits and duplicate uploads with a stated rule",
+    "Keeps the design at one region and says so"
+  ],
+  "clarifications": [
+    {
+      "q": "What are the volumes?",
+      "a": "100,000 users, 5 photos each per month, average 2MB. Assume 10x more views than uploads."
+    },
+    {
+      "q": "Do we need image processing?",
+      "a": "Yes, but only thumbnails. One resize job is enough; say where it runs."
+    },
+    {
+      "q": "Who can see a photo?",
+      "a": "The owner always. A shared link works for anyone with the link, no login. No friend graph."
+    },
+    {
+      "q": "Which cloud services may I assume?",
+      "a": "Object storage with presigned URLs, a CDN, and a managed relational database. Assume they exist and are reliable."
+    },
+    {
+      "q": "Are deletions required?",
+      "a": "Yes, a user can delete a photo, and the link must stop working. Say what you delete and when."
+    },
+    {
+      "q": "Is video in scope?",
+      "a": "No. Same idea, but do not design for it; say it is a non-goal."
+    }
+  ]
+}

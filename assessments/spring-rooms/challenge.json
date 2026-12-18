@@ -1,0 +1,306 @@
+{
+  "id": "spring-rooms",
+  "title": "Room scheduler",
+  "minutes": 75,
+  "brief": "Office coordinators are getting double bookings, rejected back-to-back sessions and confusing start times after the new calendar rollout.",
+  "stack": "spring",
+  "patches": [
+    {
+      "file": "src/main/java/lab/service/BookingService.java",
+      "before": "minutes == 60 && calendar.overlaps(meeting)",
+      "after": "calendar.overlaps(meeting)",
+      "issue": "Short bookings bypass conflict checks",
+      "why": "Apply the overlap check to every accepted duration."
+    },
+    {
+      "file": "src/main/java/lab/persistence/CalendarRepository.java",
+      "before": "end_minute >= ?",
+      "after": "end_minute > ?",
+      "issue": "Back-to-back sessions rejected",
+      "why": "The previous interval excludes its end."
+    },
+    {
+      "file": "src/main/resources/static/display.js",
+      "before": "hour > 12",
+      "after": "hour >= 12",
+      "issue": "Noon meetings appear in the morning",
+      "why": "Noon begins the PM interval."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Open slot",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R24/bookings",
+            "body": {
+              "start": "09:00",
+              "minutes": 30
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "startMinute": 540,
+            "endMinute": 570
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Overlapping half-hour",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R11/bookings",
+            "body": {
+              "start": "10:15",
+              "minutes": 30
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "room busy"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "One hour immediately after",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R11/bookings",
+            "body": {
+              "start": "10:30",
+              "minutes": 60
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "startMinute": 630
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Noon label",
+      "input": {
+        "view": {
+          "startMinute": 720
+        }
+      },
+      "expected": "12:00 PM",
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "After closing",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R12/bookings",
+            "body": {
+              "start": "17:45",
+              "minutes": 30
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 400,
+          "body": {
+            "error": "outside calendar rules"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Short duplicate",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R12/bookings",
+            "body": {
+              "start": "12:15",
+              "minutes": 15
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "room busy"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Adjacent after insert",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R32/bookings",
+            "body": {
+              "start": "08:00",
+              "minutes": 30
+            }
+          },
+          {
+            "path": "/api/rooms/R32/bookings",
+            "body": {
+              "start": "08:30",
+              "minutes": 60
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "startMinute": 480
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "endMinute": 570
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Quarter past noon",
+      "input": {
+        "view": {
+          "startMinute": 735
+        }
+      },
+      "expected": "12:15 PM",
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Late afternoon",
+      "input": {
+        "view": {
+          "startMinute": 1005
+        }
+      },
+      "expected": "4:45 PM",
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Cross-room booking",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R21/bookings",
+            "body": {
+              "start": "10:00",
+              "minutes": 60
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "endMinute": 660
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "No partial booking",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R11/bookings",
+            "body": {
+              "start": "09:45",
+              "minutes": 60
+            }
+          },
+          {
+            "path": "/api/rooms/R11/bookings"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "room busy"
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "startMinute": 600
+            }
+          ]
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Bad duration",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/rooms/R11/bookings",
+            "body": {
+              "start": "10:45",
+              "minutes": 20
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 400,
+          "body": {
+            "error": "outside calendar rules"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

@@ -1,0 +1,60 @@
+{
+  "id": "sliding-window-max",
+  "round": "dsa",
+  "title": "Sliding Window Maximum with Bounded Memory",
+  "subtitle": "O(n), not O(n\u00b7k) - and the harness grades your complexity on the wall clock",
+  "difficulty": "L4",
+  "timeBudgetMin": 45,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["data-structures", "deque", "sliding-window", "complexity", "boundaries"],
+  "companies": ["Google", "Amazon", "Meta", "Bloomberg", "Datadog"],
+  "accent": "complexity",
+  "brief": "Answer 'maximum of every window of size k' over a loaded series in O(n), plus single-window point queries. Boundaries are graded (k = 1, k = n, k > n, empty series, negative data) and the last case loads 50,000 values so that an O(n\u00b7k) solution runs out of budget instead of sneaking through.",
+  "visibleCases": 2,
+  "hints": [
+    "A window's maximum only changes when a bigger value arrives or the current maximum falls out of the window. Which structure keeps exactly the candidates that could still become the maximum?",
+    "Order matters inside the loop. Think about the sequence: discard dominated candidates, append the new index, then evict the expired one - and which comparisons are strict.",
+    "Write down the answer for size 1, size n and size n+1 before you code. One of them is the case most candidates get wrong.",
+    "For negative data, ask what a running maximum initialised to 0 does to [-5, -1, -9]."
+  ],
+  "followUps": [
+    "Your series is 50 million samples and the window is 5 minutes. What changes about the structure, and what does not?",
+    "Now you also need the minimum, the sum and the 95th percentile of each window. Which of those keep O(n), and which cannot?",
+    "You need O(1) for max_at over an arbitrary (index, size). Build the sparse table and tell me the build cost and the memory cost.",
+    "Samples arrive as a live stream and avatars ask for the rolling max on every event. What do you keep between calls, and when is it wrong to keep it?",
+    "How would you unit-test the deque yourself, given that the failure mode is an off-by-one window?"
+  ],
+  "evaluationFocus": [
+    "Do they reach for a monotonic deque (or another O(n) formulation) rather than nested loops?",
+    "Do they get the eviction condition right (>= vs >), and can they explain why it is strict?",
+    "Do they enumerate the k boundaries before coding instead of discovering them from failures?",
+    "Do they separate 'out of range' from 'invalid input' for max_at?",
+    "Can they state the memory bound and defend it against a precompute-everything approach?"
+  ],
+  "clarifications": [
+    {
+      "q": "What should max_window return when size is larger than the number of values?",
+      "a": "An empty maxima array. There is no complete window, so there is nothing to report - it is not an error."
+    },
+    {
+      "q": "Is max_window(size) one window or all windows?",
+      "a": "All of them: n - size + 1 values, left to right. max_at is the single-window query."
+    },
+    {
+      "q": "What does max_at do when the window does not fit inside the series?",
+      "a": "It returns {value: null}. Out of range is a normal answer for a point query. A negative index is a valid integer, so it also returns null rather than raising."
+    },
+    {
+      "q": "Which calls advance _state.operations?",
+      "a": "Every accepted max_window and max_at call, including the ones that return an empty or null result. Rejected calls do not count, and init resets the counter to 0."
+    },
+    {
+      "q": "Do values have to be integers?",
+      "a": "No - any finite numbers. The fixtures use integers so failures are readable, and the maxima are compared numerically."
+    },
+    {
+      "q": "Is O(n log n) per max_window acceptable?",
+      "a": "It passes the cases but misses the requirement. The intended answer is amortised O(n) with a monotonic deque; explain why the amortised cost is O(n) even though the inner loop is a while loop."
+    }
+  ]
+}

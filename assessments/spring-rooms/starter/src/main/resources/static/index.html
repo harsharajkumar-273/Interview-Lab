@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Room scheduler · Canopy</title>
+  <link rel="stylesheet" href="/styles.css">
+  <style>:root { --brand:#7743aa }</style>
+  <script defer src="/display.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <header><b><i>◈</i> Canopy</b><span>Operations &nbsp; / &nbsp; Room scheduler</span><small>● &nbsp; Online</small></header>
+  <main>
+    <div class="intro"><div><h1>Room scheduler</h1><p id="subtitle"></p></div><button id="refresh">↻ Refresh</button></div>
+    <div id="metrics"></div>
+    <div class="grid">
+      <section><div class="toolbar"><strong>Work queue</strong><input type="search" id="search" placeholder="Search records" aria-label="Search records"></div>
+        <div class="scroll"><table><thead></thead><tbody></tbody></table></div>
+      </section>
+      <section class="detail">
+        <div class="tag" id="id"></div><h2 id="selected"></h2>
+        <form><label id="label" for="value"></label><input id="value" required>
+          <label for="duration">Duration</label><select id="duration"><option>15</option><option selected>30</option><option>60</option></select><button id="submit"></button></form>
+        <output role="status"></output>
+        <h3>Activity</h3><div id="activity"></div>
+      </section>
+    </div>
+    <details><summary>Request log</summary><pre id="requests"></pre></details>
+  </main>
+</body>
+</html>

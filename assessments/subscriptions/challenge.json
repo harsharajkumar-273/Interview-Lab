@@ -1,0 +1,235 @@
+{
+  "id": "subscriptions",
+  "title": "Subscription billing",
+  "minutes": 45,
+  "brief": "Monthly renewals drift after February. The support team also found a one-day access discrepancy on cancellation and incorrect proration credits.",
+  "patches": [
+    {
+      "file": "src/index.js",
+      "before": "  const active = day(today) >= begin && day(today) <= end;",
+      "after": "  const active = day(today) >= begin && day(today) < end;",
+      "issue": "Canceled accounts retain access",
+      "why": "Use a half-open service interval."
+    },
+    {
+      "file": "src/billing/next.js",
+      "before": "  return utc(year, month, anchor);",
+      "after": "  return utc(year, month, Math.min(anchor, last));",
+      "issue": "Renewal skips a short month",
+      "why": "Clamp before constructing the calendar date."
+    },
+    {
+      "file": "src/billing/credit.js",
+      "before": "  return Math.round(fee / (renewal - begin)) * remaining;",
+      "after": "  return Math.round(fee * remaining / (renewal - begin));",
+      "issue": "Credits drift by cents",
+      "why": "Avoid rounding daily rates before multiplication."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Regular month",
+      "input": {
+        "start": "2025-03-10",
+        "anchor": 10,
+        "today": "2025-03-11",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2025-04-10",
+        "refund": 0
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Leap year",
+      "input": {
+        "start": "2024-01-31",
+        "anchor": 31,
+        "today": "2024-02-14",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2024-02-29",
+        "refund": 0
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "End of access",
+      "input": {
+        "start": "2025-01-01",
+        "anchor": 1,
+        "today": "2025-02-01",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": false,
+        "next": "2025-02-01",
+        "refund": 0
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Partial credit",
+      "input": {
+        "start": "2025-04-01",
+        "anchor": 1,
+        "today": "2025-04-10",
+        "cancel": "2025-04-16",
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2025-05-01",
+        "refund": 500
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "December renewal",
+      "input": {
+        "start": "2025-12-25",
+        "anchor": 25,
+        "today": "2025-12-27",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2026-01-25",
+        "refund": 0
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "February close",
+      "input": {
+        "start": "2025-01-30",
+        "anchor": 30,
+        "today": "2025-02-10",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2025-02-28",
+        "refund": 0
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Cancellation day",
+      "input": {
+        "start": "2025-03-01",
+        "anchor": 1,
+        "today": "2025-03-13",
+        "cancel": "2025-03-13",
+        "fee": 1000
+      },
+      "expected": {
+        "active": false,
+        "next": "2025-04-01",
+        "refund": 613
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Early cancellation",
+      "input": {
+        "start": "2026-04-01",
+        "anchor": 1,
+        "today": "2026-04-03",
+        "cancel": "2026-03-20",
+        "fee": 1000
+      },
+      "expected": {
+        "active": false,
+        "next": "2026-05-01",
+        "refund": 1000
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Restore anchor",
+      "input": {
+        "start": "2024-02-29",
+        "anchor": 31,
+        "today": "2024-03-29",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2024-03-31",
+        "refund": 0
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "End of April",
+      "input": {
+        "start": "2026-03-31",
+        "anchor": 31,
+        "today": "2026-04-12",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2026-04-30",
+        "refund": 0
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Before start",
+      "input": {
+        "start": "2026-06-01",
+        "anchor": 1,
+        "today": "2026-05-31",
+        "cancel": null,
+        "fee": 1000
+      },
+      "expected": {
+        "active": false,
+        "next": "2026-07-01",
+        "refund": 0
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Uneven period",
+      "input": {
+        "start": "2025-07-02",
+        "anchor": 2,
+        "today": "2025-07-13",
+        "cancel": "2025-07-21",
+        "fee": 1000
+      },
+      "expected": {
+        "active": true,
+        "next": "2025-08-02",
+        "refund": 387
+      },
+      "hidden": true,
+      "preserve": false
+    }
+  ]
+}

@@ -1,0 +1,1785 @@
+{
+  "version": 1,
+  "note": "Reconciliation suite: one dirty fixture per inconsistency class, exact issue typing and ordering, a dry run that must not mutate, a repair pass that must be complete and idempotent, and two concurrency cases on the reserve path.",
+  "cases": [
+    {
+      "id": "load-state-and-snapshot",
+      "name": "load_state stores the ledger and _state reports the canonical snapshot",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          },
+          "expect": {
+            "ok": true,
+            "reservations": 0,
+            "inventory": 1
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-c",
+                "onHand": 10,
+                "reserved": 0
+              }
+            ],
+            "reservations": [],
+            "quarantined": [],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reserve-happy-path",
+      "name": "An accepted reservation stamps the logical clock and the ledger",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "advance_clock",
+          "args": {
+            "ticks": 4
+          },
+          "expect": {
+            "clock": 5
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 3,
+            "reservationId": "res-1"
+          },
+          "expect": {
+            "accepted": true,
+            "reason": "reserved",
+            "reservationId": "res-1",
+            "sku": "sku-c",
+            "qty": 3,
+            "committed": 3
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-c",
+                "onHand": 10,
+                "reserved": 3
+              }
+            ],
+            "reservations": [
+              {
+                "id": "res-1",
+                "sku": "sku-c",
+                "qty": 3,
+                "createdAt": 5
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 1,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-clean-state",
+      "name": "A consistent state reports no issues and an all-zero summary",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-detects-all-classes",
+      "name": "Every inconsistency class is detected, typed and ordered",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          },
+          "expect": {
+            "ok": true,
+            "reservations": 5,
+            "inventory": 2
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [
+              {
+                "type": "double_booked",
+                "sku": "sku-a",
+                "committed": 8,
+                "onHand": 5
+              },
+              {
+                "type": "duplicate_idempotency_key",
+                "reservationId": "r4",
+                "count": 2
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-a",
+                "recorded": 9,
+                "expected": 8
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-b",
+                "recorded": 0,
+                "expected": 6
+              },
+              {
+                "type": "orphaned_reservation",
+                "reservationId": "r3"
+              }
+            ],
+            "summary": {
+              "double_booked": 1,
+              "ledger_mismatch": 2,
+              "orphaned_reservation": 1,
+              "duplicate_idempotency_key": 1,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "audit-is-side-effect-free",
+      "name": "audit_state never mutates the state it audits",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "capture": {
+            "as": "before"
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {}
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expectSameAs": "before"
+        }
+      ]
+    },
+    {
+      "id": "repair-dry-run-is-pure",
+      "name": "A dry run previews the full plan and mutates nothing",
+      "visible": true,
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "capture": {
+            "as": "before"
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": true
+          },
+          "expect": {
+            "repaired": 0,
+            "skipped": 0,
+            "actions": [
+              {
+                "type": "drop_duplicate_reservation",
+                "reservationId": "r4"
+              },
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-a"
+              },
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-b"
+              },
+              {
+                "type": "release_orphaned_reservation",
+                "reservationId": "r3"
+              },
+              {
+                "type": "release_reservation",
+                "reservationId": "r2"
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expectSameAs": "before"
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [
+              {
+                "type": "double_booked",
+                "sku": "sku-a",
+                "committed": 8,
+                "onHand": 5
+              },
+              {
+                "type": "duplicate_idempotency_key",
+                "reservationId": "r4",
+                "count": 2
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-a",
+                "recorded": 9,
+                "expected": 8
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-b",
+                "recorded": 0,
+                "expected": 6
+              },
+              {
+                "type": "orphaned_reservation",
+                "reservationId": "r3"
+              }
+            ],
+            "summary": {
+              "double_booked": 1,
+              "ledger_mismatch": 2,
+              "orphaned_reservation": 1,
+              "duplicate_idempotency_key": 1,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "repair-fixes-everything",
+      "name": "One real pass repairs every class and leaves a consistent state",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 5,
+            "skipped": 0,
+            "actions": [
+              {
+                "type": "drop_duplicate_reservation",
+                "reservationId": "r4"
+              },
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-a"
+              },
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-b"
+              },
+              {
+                "type": "release_orphaned_reservation",
+                "reservationId": "r3"
+              },
+              {
+                "type": "release_reservation",
+                "reservationId": "r2"
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-a",
+                "onHand": 5,
+                "reserved": 4
+              },
+              {
+                "sku": "sku-b",
+                "onHand": 10,
+                "reserved": 3
+              }
+            ],
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "createdAt": 100
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "createdAt": 120
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "repair-twice-is-a-noop",
+      "name": "The second repair reports nothing to do",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 0,
+            "skipped": 0,
+            "actions": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "dry-run-plan-equals-real-actions",
+      "name": "The dry-run plan is exactly what the real run applies",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": true
+          },
+          "capture": {
+            "as": "plan",
+            "path": "actions"
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expectSameAs": {
+            "name": "plan",
+            "path": "actions"
+          }
+        }
+      ]
+    },
+    {
+      "id": "oversell-evicts-newest-first",
+      "name": "An over-committed SKU releases the newest booking, not all of them",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-x": {
+                "onHand": 5,
+                "reserved": 6
+              }
+            },
+            "reservations": [
+              {
+                "id": "r-a",
+                "sku": "sku-x",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 10
+              },
+              {
+                "id": "r-b",
+                "sku": "sku-x",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 20
+              },
+              {
+                "id": "r-c",
+                "sku": "sku-x",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 30
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 2,
+            "skipped": 0,
+            "actions": [
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-x"
+              },
+              {
+                "type": "release_reservation",
+                "reservationId": "r-c"
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-x",
+                "onHand": 5,
+                "reserved": 4
+              }
+            ],
+            "reservations": [
+              {
+                "id": "r-a",
+                "sku": "sku-x",
+                "qty": 2,
+                "createdAt": 10
+              },
+              {
+                "id": "r-b",
+                "sku": "sku-x",
+                "qty": 2,
+                "createdAt": 20
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "oversell-evicts-until-it-fits",
+      "name": "Eviction repeats until the SKU fits, releasing newest first",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-y": {
+                "onHand": 3,
+                "reserved": 6
+              }
+            },
+            "reservations": [
+              {
+                "id": "r-a",
+                "sku": "sku-y",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 10
+              },
+              {
+                "id": "r-b",
+                "sku": "sku-y",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 20
+              },
+              {
+                "id": "r-c",
+                "sku": "sku-y",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 30
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 3,
+            "skipped": 0,
+            "actions": [
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-y"
+              },
+              {
+                "type": "release_reservation",
+                "reservationId": "r-b"
+              },
+              {
+                "type": "release_reservation",
+                "reservationId": "r-c"
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-y",
+                "onHand": 3,
+                "reserved": 2
+              }
+            ],
+            "reservations": [
+              {
+                "id": "r-a",
+                "sku": "sku-y",
+                "qty": 2,
+                "createdAt": 10
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "duplicate-key-keeps-first-record",
+      "name": "A duplicated idempotency key keeps the first record and reconciles after",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "dup",
+                "sku": "sku-b",
+                "qty": 1,
+                "status": "confirmed",
+                "createdAt": 10
+              },
+              {
+                "id": "dup",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 20
+              }
+            ]
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [
+              {
+                "type": "duplicate_idempotency_key",
+                "reservationId": "dup",
+                "count": 2
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-b",
+                "recorded": 0,
+                "expected": 4
+              }
+            ],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 1,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 1,
+              "invalid_reservation": 0
+            }
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 2,
+            "skipped": 0,
+            "actions": [
+              {
+                "type": "drop_duplicate_reservation",
+                "reservationId": "dup"
+              },
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-b"
+              }
+            ]
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-b",
+                "onHand": 10,
+                "reserved": 1
+              }
+            ],
+            "reservations": [
+              {
+                "id": "dup",
+                "sku": "sku-b",
+                "qty": 1,
+                "createdAt": 10
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-reservation-is-quarantined",
+      "name": "A structurally invalid record is reported, skipped and never guessed at",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-z": {
+                "onHand": 4,
+                "reserved": 2
+              }
+            },
+            "reservations": [
+              {
+                "id": "ok-1",
+                "sku": "sku-z",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 5
+              },
+              {
+                "id": "bad-1",
+                "sku": "sku-z",
+                "qty": 0,
+                "status": "confirmed",
+                "createdAt": 6
+              },
+              {
+                "id": "ok-2",
+                "sku": "sku-z",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 7
+              }
+            ]
+          },
+          "expect": {
+            "ok": true,
+            "reservations": 2,
+            "inventory": 1
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [
+              {
+                "type": "invalid_reservation",
+                "index": 1
+              },
+              {
+                "type": "ledger_mismatch",
+                "sku": "sku-z",
+                "recorded": 2,
+                "expected": 4
+              }
+            ],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 1,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 1
+            }
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 1,
+            "skipped": 1,
+            "actions": [
+              {
+                "type": "reconcile_ledger",
+                "sku": "sku-z"
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          },
+          "expect": {
+            "repaired": 0,
+            "skipped": 1,
+            "actions": []
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-z",
+                "onHand": 4,
+                "reserved": 4
+              }
+            ],
+            "reservations": [
+              {
+                "id": "ok-1",
+                "sku": "sku-z",
+                "qty": 2,
+                "createdAt": 5
+              },
+              {
+                "id": "ok-2",
+                "sku": "sku-z",
+                "qty": 2,
+                "createdAt": 7
+              }
+            ],
+            "quarantined": [
+              1
+            ],
+            "counters": {
+              "accepted": 0,
+              "rejected": 0,
+              "replayed": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reserve-is-idempotent",
+      "name": "A retried reservationId returns the original response and books nothing",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 2,
+            "reservationId": "k1"
+          },
+          "capture": {
+            "as": "first"
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 2,
+            "reservationId": "k1"
+          },
+          "expectSameAs": "first"
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-c",
+                "onHand": 10,
+                "reserved": 2
+              }
+            ],
+            "reservations": [
+              {
+                "id": "k1",
+                "sku": "sku-c",
+                "qty": 2,
+                "createdAt": 1
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 1,
+              "rejected": 0,
+              "replayed": 1
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reserve-replay-conflicts",
+      "name": "An idempotency key cannot be reused for a different request",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 2,
+            "reservationId": "k1"
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 3,
+            "reservationId": "k1"
+          },
+          "expectError": "reservationId"
+        },
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-a",
+            "qty": 1,
+            "reservationId": "r1"
+          },
+          "expectError": "reservationId"
+        }
+      ]
+    },
+    {
+      "id": "reserve-insufficient-is-not-cached",
+      "name": "A rejection is not cached, so a smaller retry under the same key succeeds",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 5,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 10,
+            "reservationId": "big"
+          },
+          "expect": {
+            "accepted": false,
+            "reason": "insufficient_inventory",
+            "reservationId": "big",
+            "sku": "sku-c",
+            "qty": 10,
+            "committed": 0
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 5,
+            "reservationId": "big"
+          },
+          "expect": {
+            "accepted": true,
+            "reason": "reserved",
+            "reservationId": "big",
+            "sku": "sku-c",
+            "qty": 5,
+            "committed": 5
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 1,
+            "reservationId": "more"
+          },
+          "expect": {
+            "accepted": false,
+            "reason": "insufficient_inventory",
+            "reservationId": "more",
+            "sku": "sku-c",
+            "qty": 1,
+            "committed": 5
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-c",
+                "onHand": 5,
+                "reserved": 5
+              }
+            ],
+            "reservations": [
+              {
+                "id": "big",
+                "sku": "sku-c",
+                "qty": 5,
+                "createdAt": 1
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 1,
+              "rejected": 2,
+              "replayed": 0
+            }
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "reserve-validation",
+      "name": "Invalid reserve arguments raise; an unknown SKU is a rejection",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-c": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": []
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 0,
+            "reservationId": "z"
+          },
+          "expectError": "qty"
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 1.5,
+            "reservationId": "z"
+          },
+          "expectError": "qty"
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "",
+            "qty": 1,
+            "reservationId": "z"
+          },
+          "expectError": "sku"
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-c",
+            "qty": 1,
+            "reservationId": ""
+          },
+          "expectError": "reservationId"
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "nope",
+            "qty": 1
+          },
+          "expect": {
+            "accepted": false,
+            "reason": "unknown_sku",
+            "reservationId": null,
+            "sku": "nope",
+            "qty": 1,
+            "committed": 0
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrent-reserve-never-oversells",
+      "name": "8 threads x 3 reserves on 10 units commit exactly 10",
+      "weight": 3,
+      "mode": "concurrency",
+      "threads": 8,
+      "iterations": 3,
+      "op": "reserve",
+      "args": {
+        "sku": "sku-chair",
+        "qty": 1
+      },
+      "then": [
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-chair",
+            "qty": 1
+          },
+          "expect": {
+            "accepted": false,
+            "reason": "insufficient_inventory",
+            "reservationId": null,
+            "sku": "sku-chair",
+            "qty": 1,
+            "committed": 10
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    },
+    {
+      "id": "concurrent-idempotent-key",
+      "name": "8 threads replaying one idempotency key create exactly one reservation",
+      "weight": 2,
+      "mode": "concurrency",
+      "threads": 8,
+      "iterations": 4,
+      "op": "reserve",
+      "args": {
+        "sku": "sku-chair",
+        "qty": 2,
+        "reservationId": "fixed"
+      },
+      "then": [
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "inventory": [
+              {
+                "sku": "sku-chair",
+                "onHand": 10,
+                "reserved": 2
+              },
+              {
+                "sku": "sku-desk",
+                "onHand": 4,
+                "reserved": 0
+              }
+            ],
+            "reservations": [
+              {
+                "id": "fixed",
+                "sku": "sku-chair",
+                "qty": 2,
+                "createdAt": 1
+              }
+            ],
+            "quarantined": [],
+            "counters": {
+              "accepted": 1,
+              "rejected": 0,
+              "replayed": 31
+            }
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    },
+    {
+      "id": "prevent-recurrence-after-repair",
+      "name": "A repaired SKU accepts exactly its remaining capacity and no more",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "load_state",
+          "args": {
+            "inventory": {
+              "sku-a": {
+                "onHand": 5,
+                "reserved": 9
+              },
+              "sku-b": {
+                "onHand": 10,
+                "reserved": 0
+              }
+            },
+            "reservations": [
+              {
+                "id": "r1",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 100
+              },
+              {
+                "id": "r2",
+                "sku": "sku-a",
+                "qty": 4,
+                "status": "confirmed",
+                "createdAt": 200
+              },
+              {
+                "id": "r3",
+                "sku": "sku-missing",
+                "qty": 2,
+                "status": "confirmed",
+                "createdAt": 150
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              },
+              {
+                "id": "r4",
+                "sku": "sku-b",
+                "qty": 3,
+                "status": "confirmed",
+                "createdAt": 120
+              }
+            ]
+          }
+        },
+        {
+          "op": "repair",
+          "args": {
+            "dryRun": false
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-a",
+            "qty": 1,
+            "reservationId": "after-1"
+          },
+          "expect": {
+            "accepted": true,
+            "reason": "reserved",
+            "reservationId": "after-1",
+            "sku": "sku-a",
+            "qty": 1,
+            "committed": 5
+          }
+        },
+        {
+          "op": "reserve",
+          "args": {
+            "sku": "sku-a",
+            "qty": 1,
+            "reservationId": "after-2"
+          },
+          "expect": {
+            "accepted": false,
+            "reason": "insufficient_inventory",
+            "reservationId": "after-2",
+            "sku": "sku-a",
+            "qty": 1,
+            "committed": 5
+          }
+        },
+        {
+          "op": "audit_state",
+          "args": {},
+          "expect": {
+            "issues": [],
+            "summary": {
+              "double_booked": 0,
+              "ledger_mismatch": 0,
+              "orphaned_reservation": 0,
+              "duplicate_idempotency_key": 0,
+              "invalid_reservation": 0
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

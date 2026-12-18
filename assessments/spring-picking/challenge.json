@@ -1,0 +1,361 @@
+{
+  "id": "spring-picking",
+  "title": "Picking console",
+  "minutes": 60,
+  "brief": "Two handheld scanners can claim stock from the same snapshot. Workers cannot finish an exact-size pick, and the dispatch screen highlights bins that still have stock.",
+  "stack": "spring",
+  "patches": [
+    {
+      "file": "src/main/java/lab/persistence/StockRepository.java",
+      "before": "version >= ?",
+      "after": "version = ?",
+      "issue": "Stale scanners can still pick",
+      "why": "Use optimistic locking in the same SQL update as the stock decrement."
+    },
+    {
+      "file": "src/main/java/lab/persistence/StockRepository.java",
+      "before": "on_hand > ?",
+      "after": "on_hand >= ?",
+      "issue": "The last units cannot ship",
+      "why": "Permit an exact balance while rejecting overdrafts."
+    },
+    {
+      "file": "src/main/resources/static/display.js",
+      "before": "  if (bin.onHand <= bin.reorderPoint) return 'Low';\n  if (bin.onHand === 0) return 'Empty';",
+      "after": "  if (bin.onHand === 0) return 'Empty';\n  if (bin.onHand <= bin.reorderPoint) return 'Low';",
+      "issue": "Empty bins show a low-stock badge",
+      "why": "Handle zero before the broader low-stock range."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Valid scan",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 2,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 10
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Two scanners",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 1,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 1,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 11
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "refresh stock"
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Last headset batch",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/B22/picks",
+            "body": {
+              "units": 3,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 0
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Empty bin",
+      "input": {
+        "view": {
+          "onHand": 0,
+          "reorderPoint": 3
+        }
+      },
+      "expected": "Empty",
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "No overdraft",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/C01/picks",
+            "body": {
+              "units": 7,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "refresh stock"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Stale pick leaves no audit",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/E08/picks",
+            "body": {
+              "units": 3,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/bins/E08/picks",
+            "body": {
+              "units": 4,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/bins/E08/picks"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 15
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "refresh stock"
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "units": 3
+            }
+          ]
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Drain in two scans",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 7,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 5,
+              "version": 1
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 5
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "remaining": 0
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Zero threshold",
+      "input": {
+        "view": {
+          "onHand": 0,
+          "reorderPoint": 0
+        }
+      },
+      "expected": "Empty",
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Reorder boundary",
+      "input": {
+        "view": {
+          "onHand": 2,
+          "reorderPoint": 2
+        }
+      },
+      "expected": "Low",
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Refuse zero",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/A14/picks",
+            "body": {
+              "units": 0,
+              "version": 0
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 400,
+          "body": {
+            "error": "positive units required"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Refuse future version",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/B22/picks",
+            "body": {
+              "units": 2,
+              "version": 5
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 409,
+          "body": {
+            "error": "refresh stock"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Sequential audit",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/bins/C01/picks",
+            "body": {
+              "units": 1,
+              "version": 0
+            }
+          },
+          {
+            "path": "/api/bins/C01/picks",
+            "body": {
+              "units": 2,
+              "version": 1
+            }
+          },
+          {
+            "path": "/api/bins/C01/picks"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "remaining": 5
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "remaining": 3
+          }
+        },
+        {
+          "status": 200,
+          "body": [
+            {
+              "units": 1
+            },
+            {
+              "units": 2
+            }
+          ]
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

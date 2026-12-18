@@ -1,0 +1,463 @@
+{
+  "id": "catalog",
+  "title": "Catalog search",
+  "minutes": 45,
+  "brief": "Search results change when customers paginate. The browse team also sees duplicate cards and incorrect totals in category views.",
+  "patches": [
+    {
+      "file": "src/search/browse.js",
+      "before": "  return { ids, total: rows.length };",
+      "after": "  return { ids, total: matches.length };",
+      "issue": "Filtered totals include other categories",
+      "why": "Use the filtered count before pagination."
+    },
+    {
+      "file": "src/search/paging.js",
+      "before": "  const start = page - 1;",
+      "after": "  const start = (page - 1) * size;",
+      "issue": "Some products appear on consecutive pages",
+      "why": "Translate a page number to its row offset."
+    },
+    {
+      "file": "src/search/paging.js",
+      "before": "exports.compare = (a, b) => a.cents - b.cents;",
+      "after": "exports.compare = (a, b) => a.cents - b.cents || a.id - b.id;",
+      "issue": "Equal prices shuffle across imports",
+      "why": "Add an ID tie breaker."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Basic sort",
+      "input": {
+        "products": [
+          [
+            3,
+            "books",
+            3,
+            true
+          ],
+          [
+            2,
+            "home",
+            2,
+            true
+          ],
+          [
+            1,
+            "books",
+            4,
+            true
+          ]
+        ],
+        "query": {}
+      },
+      "expected": {
+        "ids": [
+          2,
+          3
+        ],
+        "total": 3
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Second page",
+      "input": {
+        "products": [
+          [
+            4,
+            "home",
+            4,
+            true
+          ],
+          [
+            3,
+            "books",
+            3,
+            true
+          ],
+          [
+            2,
+            "home",
+            2,
+            true
+          ],
+          [
+            1,
+            "books",
+            1,
+            true
+          ]
+        ],
+        "query": {
+          "page": 2
+        }
+      },
+      "expected": {
+        "ids": [
+          3,
+          4
+        ],
+        "total": 4
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Books only",
+      "input": {
+        "products": [
+          [
+            3,
+            "books",
+            1,
+            true
+          ],
+          [
+            2,
+            "home",
+            2,
+            true
+          ],
+          [
+            1,
+            "books",
+            3,
+            true
+          ]
+        ],
+        "query": {
+          "category": "books"
+        }
+      },
+      "expected": {
+        "ids": [
+          3,
+          1
+        ],
+        "total": 2
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Same price",
+      "input": {
+        "products": [
+          [
+            2,
+            "home",
+            9,
+            true
+          ],
+          [
+            1,
+            "books",
+            9,
+            true
+          ]
+        ],
+        "query": {}
+      },
+      "expected": {
+        "ids": [
+          1,
+          2
+        ],
+        "total": 2
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Inactive products",
+      "input": {
+        "products": [
+          [
+            2,
+            "home",
+            4,
+            true
+          ],
+          [
+            1,
+            "books",
+            0,
+            false
+          ]
+        ],
+        "query": {}
+      },
+      "expected": {
+        "ids": [
+          2
+        ],
+        "total": 1
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "No matches",
+      "input": {
+        "products": [
+          [
+            2,
+            "home",
+            2,
+            true
+          ],
+          [
+            1,
+            "books",
+            1,
+            true
+          ]
+        ],
+        "query": {
+          "category": "pets"
+        }
+      },
+      "expected": {
+        "ids": [],
+        "total": 0
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Deep page",
+      "input": {
+        "products": [
+          [
+            6,
+            "home",
+            6,
+            true
+          ],
+          [
+            5,
+            "books",
+            5,
+            true
+          ],
+          [
+            4,
+            "home",
+            4,
+            true
+          ],
+          [
+            3,
+            "books",
+            3,
+            true
+          ],
+          [
+            2,
+            "home",
+            2,
+            true
+          ],
+          [
+            1,
+            "books",
+            1,
+            true
+          ]
+        ],
+        "query": {
+          "size": 2,
+          "page": 3
+        }
+      },
+      "expected": {
+        "ids": [
+          5,
+          6
+        ],
+        "total": 6
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Empty index",
+      "input": {
+        "products": [],
+        "query": {}
+      },
+      "expected": {
+        "ids": [],
+        "total": 0
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Tie at cut",
+      "input": {
+        "products": [
+          [
+            4,
+            "home",
+            1,
+            true
+          ],
+          [
+            3,
+            "books",
+            4,
+            true
+          ],
+          [
+            2,
+            "home",
+            4,
+            true
+          ],
+          [
+            1,
+            "books",
+            4,
+            true
+          ]
+        ],
+        "query": {}
+      },
+      "expected": {
+        "ids": [
+          4,
+          1
+        ],
+        "total": 4
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Last partial page",
+      "input": {
+        "products": [
+          [
+            4,
+            "home",
+            5,
+            true
+          ],
+          [
+            3,
+            "books",
+            4,
+            true
+          ],
+          [
+            2,
+            "home",
+            3,
+            true
+          ],
+          [
+            1,
+            "books",
+            2,
+            true
+          ]
+        ],
+        "query": {
+          "size": 3,
+          "page": 2
+        }
+      },
+      "expected": {
+        "ids": [
+          4
+        ],
+        "total": 4
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Home only",
+      "input": {
+        "products": [
+          [
+            4,
+            "home",
+            3,
+            true
+          ],
+          [
+            3,
+            "books",
+            2,
+            true
+          ],
+          [
+            2,
+            "home",
+            1,
+            true
+          ],
+          [
+            1,
+            "books",
+            0,
+            false
+          ]
+        ],
+        "query": {
+          "category": "home"
+        }
+      },
+      "expected": {
+        "ids": [
+          2,
+          4
+        ],
+        "total": 2
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Single result",
+      "input": {
+        "products": [
+          [
+            3,
+            "books",
+            1,
+            true
+          ],
+          [
+            2,
+            "home",
+            1,
+            true
+          ],
+          [
+            1,
+            "books",
+            1,
+            true
+          ]
+        ],
+        "query": {
+          "size": 1
+        }
+      },
+      "expected": {
+        "ids": [
+          1
+        ],
+        "total": 3
+      },
+      "hidden": true,
+      "preserve": false
+    }
+  ]
+}

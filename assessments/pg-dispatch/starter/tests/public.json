@@ -1,0 +1,158 @@
+[
+  {
+    "name": "First scan",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/parcels/LX10"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "status": "IN_TRANSIT",
+          "version": 0
+        }
+      }
+    ]
+  },
+  {
+    "name": "Backfilled scan",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/parcels/LX30"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "status": "OUT_FOR_DELIVERY",
+          "minute": 540
+        }
+      }
+    ]
+  },
+  {
+    "name": "Two tabs",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/parcels/LX10",
+          "body": {
+            "status": "OUT_FOR_DELIVERY",
+            "minute": 510,
+            "version": 0
+          }
+        },
+        {
+          "path": "/api/parcels/LX10",
+          "body": {
+            "status": "DELIVERED",
+            "minute": 600,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "version": 1
+        }
+      },
+      {
+        "status": 409,
+        "body": {
+          "error": "stale revision"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Filter and select Portland",
+    "input": {
+      "ui": [
+        {
+          "select": "depot",
+          "value": "PDX"
+        },
+        {
+          "click": "pick-LX20"
+        }
+      ],
+      "read": [
+        "selected"
+      ],
+      "requests": []
+    },
+    "expected": {
+      "view": {
+        "selected": "LX20"
+      },
+      "responses": []
+    }
+  },
+  {
+    "name": "Submit a follow-up scan",
+    "input": {
+      "ui": [
+        {
+          "click": "advance"
+        },
+        {
+          "click": "advance"
+        }
+      ],
+      "read": [
+        "status-LX10"
+      ],
+      "requests": [
+        {
+          "path": "/api/parcels/LX10"
+        }
+      ]
+    },
+    "expected": {
+      "view": {
+        "status-LX10": "DELIVERED"
+      },
+      "responses": [
+        {
+          "status": 200,
+          "body": {
+            "version": 2
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "Invalid timestamp",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/parcels/LX10",
+          "body": {
+            "status": "OUT_FOR_DELIVERY",
+            "minute": 1600,
+            "version": 0
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 400,
+        "body": {
+          "error": "invalid minute"
+        }
+      }
+    ]
+  }
+]

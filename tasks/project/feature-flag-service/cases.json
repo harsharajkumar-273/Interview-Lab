@@ -1,0 +1,694 @@
+{
+  "version": 1,
+  "note": "Property-based suite: statistical assertions over thousands of samples instead of hardcoded hash outputs, so any well-distributed deterministic bucketing passes.",
+  "cases": [
+    {
+      "id": "assign-shape",
+      "name": "assign() returns a well-formed decision",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "checkout-v2",
+            "rolloutPercent": 50
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "user-1",
+            "flagKey": "checkout-v2"
+          },
+          "expectShape": {
+            "on": {
+              "type": "bool"
+            },
+            "bucket": {
+              "type": "int",
+              "min": 0,
+              "max": 99
+            },
+            "reason": {
+              "oneOf": [
+                "rollout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "deterministic-repeat",
+      "name": "Repeated assignment never flips a user",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "search-ranker",
+            "rolloutPercent": 37
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "alice",
+            "flagKey": "search-ranker"
+          },
+          "capture": {
+            "as": "first"
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "alice",
+            "flagKey": "search-ranker"
+          },
+          "expectSameAs": "first"
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "alice",
+            "flagKey": "search-ranker"
+          },
+          "expectSameAs": "first"
+        }
+      ]
+    },
+    {
+      "id": "unknown-flag-fails-safe",
+      "name": "Unknown flag returns off with reason unknown_flag",
+      "weight": 1,
+      "mode": "call",
+      "op": "assign",
+      "args": {
+        "userId": "user-9",
+        "flagKey": "never-created"
+      },
+      "expect": {
+        "on": false,
+        "bucket": -1,
+        "reason": "unknown_flag"
+      }
+    },
+    {
+      "id": "rollout-rate-30",
+      "name": "30% rollout actually reaches ~30% of users",
+      "weight": 2,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "ads-format",
+            "rolloutPercent": 30
+          }
+        }
+      ],
+      "op": "assign",
+      "args": {
+        "userId": "user-{i}",
+        "flagKey": "ads-format"
+      },
+      "count": 4000,
+      "assert": [
+        {
+          "path": "on",
+          "rate": 0.3,
+          "tolerance": 0.03
+        }
+      ]
+    },
+    {
+      "id": "rollout-rate-zero",
+      "name": "0% rollout excludes everyone",
+      "weight": 1,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "kill-switch",
+            "rolloutPercent": 0
+          }
+        }
+      ],
+      "op": "assign",
+      "args": {
+        "userId": "user-{i}",
+        "flagKey": "kill-switch"
+      },
+      "count": 1500,
+      "assert": [
+        {
+          "path": "on",
+          "rate": 0,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "rollout-rate-hundred",
+      "name": "100% rollout includes everyone",
+      "weight": 1,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "always-on",
+            "rolloutPercent": 100
+          }
+        }
+      ],
+      "op": "assign",
+      "args": {
+        "userId": "user-{i}",
+        "flagKey": "always-on"
+      },
+      "count": 1500,
+      "assert": [
+        {
+          "path": "on",
+          "rate": 1,
+          "tolerance": 0
+        }
+      ]
+    },
+    {
+      "id": "bucket-uniformity",
+      "name": "Bucket distribution is uniform across the 0-99 range",
+      "weight": 3,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "newsfeed-rank",
+            "rolloutPercent": 50
+          }
+        }
+      ],
+      "op": "assign",
+      "args": {
+        "userId": "user-{i}",
+        "flagKey": "newsfeed-rank"
+      },
+      "count": 4000,
+      "assert": [
+        {
+          "path": "bucket",
+          "distribution": "uniform",
+          "bins": 10,
+          "min": 0,
+          "max": 100,
+          "tolerance": 0.12
+        }
+      ]
+    },
+    {
+      "id": "bucket-spread",
+      "name": "Bucketing spreads users across many distinct values",
+      "weight": 1,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "spread-check",
+            "rolloutPercent": 50
+          }
+        }
+      ],
+      "op": "assign",
+      "args": {
+        "userId": "user-{i}",
+        "flagKey": "spread-check"
+      },
+      "count": 800,
+      "assert": [
+        {
+          "path": "bucket",
+          "distinct": 80
+        }
+      ]
+    },
+    {
+      "id": "flag-independence",
+      "name": "Reconfiguring another flag does not move this user's bucket",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "flag-a",
+            "rolloutPercent": 20
+          }
+        },
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "flag-b",
+            "rolloutPercent": 20
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "bob",
+            "flagKey": "flag-a"
+          },
+          "capture": {
+            "as": "a-bucket",
+            "path": "bucket"
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "bob",
+            "flagKey": "flag-b"
+          }
+        },
+        {
+          "op": "update_rollout",
+          "args": {
+            "key": "flag-b",
+            "rolloutPercent": 95
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "bob",
+            "flagKey": "flag-a"
+          },
+          "expectSameAs": {
+            "name": "a-bucket",
+            "path": "bucket"
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-targeting-in",
+      "name": "In-rule matches targeted users and skips the rest",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "pricing-v2",
+            "rolloutPercent": 50,
+            "rules": [
+              {
+                "attribute": "country",
+                "operator": "in",
+                "values": [
+                  "US",
+                  "CA"
+                ],
+                "result": "on"
+              }
+            ]
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u1",
+            "flagKey": "pricing-v2",
+            "attributes": {
+              "country": "US"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": true
+            },
+            "reason": {
+              "equals": "rule"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u2",
+            "flagKey": "pricing-v2",
+            "attributes": {
+              "country": "CA"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": true
+            },
+            "reason": {
+              "equals": "rule"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u3",
+            "flagKey": "pricing-v2",
+            "attributes": {
+              "country": "DE"
+            }
+          },
+          "expectShape": {
+            "reason": {
+              "oneOf": [
+                "rollout"
+              ]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-priority-first-match-wins",
+      "name": "First matching rule wins over later rules",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "priority-check",
+            "rolloutPercent": 50,
+            "rules": [
+              {
+                "attribute": "tier",
+                "operator": "equals",
+                "values": [
+                  "gold"
+                ],
+                "result": "off"
+              },
+              {
+                "attribute": "country",
+                "operator": "in",
+                "values": [
+                  "US"
+                ],
+                "result": "on"
+              }
+            ]
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u1",
+            "flagKey": "priority-check",
+            "attributes": {
+              "tier": "gold",
+              "country": "US"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": false
+            },
+            "reason": {
+              "equals": "rule"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u2",
+            "flagKey": "priority-check",
+            "attributes": {
+              "tier": "silver",
+              "country": "US"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": true
+            },
+            "reason": {
+              "equals": "rule"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "rule-not-in-and-missing-attributes",
+      "name": "not_in rule matches, missing attributes fall through safely",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "beta-ui",
+            "rolloutPercent": 0,
+            "rules": [
+              {
+                "attribute": "employee",
+                "operator": "not_in",
+                "values": [
+                  "true"
+                ],
+                "result": "on"
+              }
+            ]
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u1",
+            "flagKey": "beta-ui",
+            "attributes": {
+              "employee": "true"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": false
+            },
+            "reason": {
+              "equals": "rollout"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u2",
+            "flagKey": "beta-ui",
+            "attributes": {
+              "employee": "false"
+            }
+          },
+          "expectShape": {
+            "on": {
+              "equals": true
+            },
+            "reason": {
+              "equals": "rule"
+            }
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "u3",
+            "flagKey": "beta-ui"
+          },
+          "expectShape": {
+            "on": {
+              "equals": false
+            },
+            "reason": {
+              "equals": "rollout"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "validation-rollout-range",
+      "name": "Out-of-range rolloutPercent is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "create_flag",
+      "args": {
+        "key": "bad-flag",
+        "rolloutPercent": 150
+      },
+      "expectError": "rolloutPercent"
+    },
+    {
+      "id": "validation-duplicate-key",
+      "name": "Duplicate flag creation is rejected",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "dup",
+            "rolloutPercent": 10
+          }
+        },
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "dup",
+            "rolloutPercent": 20
+          },
+          "expectError": "*"
+        }
+      ]
+    },
+    {
+      "id": "live-rollout-update",
+      "name": "Updating a rollout flips the decision without moving the bucket",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "live",
+            "rolloutPercent": 0
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "carol",
+            "flagKey": "live"
+          },
+          "capture": {
+            "as": "bucket",
+            "path": "bucket"
+          },
+          "expectShape": {
+            "on": {
+              "equals": false
+            }
+          }
+        },
+        {
+          "op": "update_rollout",
+          "args": {
+            "key": "live",
+            "rolloutPercent": 100
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "carol",
+            "flagKey": "live"
+          },
+          "expectSameAs": {
+            "name": "bucket",
+            "path": "bucket"
+          },
+          "expectShape": {
+            "on": {
+              "equals": true
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": "concurrent-assignments",
+      "name": "8 threads x 200 assignments are recorded exactly once",
+      "weight": 3,
+      "mode": "concurrency",
+      "setup": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "hot-flag",
+            "rolloutPercent": 50
+          }
+        }
+      ],
+      "threads": 8,
+      "iterations": 200,
+      "op": "assign",
+      "args": {
+        "userId": "shared-user",
+        "flagKey": "hot-flag"
+      },
+      "then": [
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "assignments": 1600,
+            "distinctUsers": 1
+          }
+        }
+      ],
+      "timeoutMs": 25000
+    },
+    {
+      "id": "audit-distinct-users",
+      "name": "Audit tracks distinct users, not raw calls",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "create_flag",
+          "args": {
+            "key": "audit-flag",
+            "rolloutPercent": 50
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "a",
+            "flagKey": "audit-flag"
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "a",
+            "flagKey": "audit-flag"
+          }
+        },
+        {
+          "op": "assign",
+          "args": {
+            "userId": "b",
+            "flagKey": "audit-flag"
+          }
+        },
+        {
+          "op": "_audit",
+          "args": {},
+          "expect": {
+            "assignments": 3,
+            "distinctUsers": 2
+          }
+        }
+      ]
+    }
+  ]
+}

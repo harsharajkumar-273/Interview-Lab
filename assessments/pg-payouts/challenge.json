@@ -1,0 +1,408 @@
+{
+  "id": "pg-payouts",
+  "title": "Merchant settlements",
+  "minutes": 90,
+  "brief": "Finance reports that payout previews, seller statements and bank transfers disagree after multi-refund orders went live. Reconcile the batch from the browser to the ledger.",
+  "stack": "postgres",
+  "patches": [
+    {
+      "file": "src/main/resources/schema.sql",
+      "before": "SUM(s.gross)::int",
+      "after": "s.gross",
+      "issue": "Sales with multiple adjustments inflate gross",
+      "why": "A join can duplicate the parent sale value. Keep one gross per sale."
+    },
+    {
+      "file": "src/main/java/lab/service/PayoutService.java",
+      "before": "RoundingMode.DOWN",
+      "after": "RoundingMode.HALF_UP",
+      "issue": "Settlement is off by a cent",
+      "why": "Round the fee half-up per net sale."
+    },
+    {
+      "file": "src/main/java/lab/persistence/Ledger.java",
+      "before": "state <> 'PAID'",
+      "after": "state = 'CAPTURED'",
+      "issue": "Transfers settle pending orders",
+      "why": "The write set must match the payable set."
+    },
+    {
+      "file": "src/ui/ReleasePanel.jsx",
+      "before": "[statement.lines.length]",
+      "after": "[statement.availableCents]",
+      "issue": "Transfer button retains the prior amount",
+      "why": "A line count does not identify the current statement balance."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Unknown seller",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/missing"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 404,
+          "body": {
+            "error": "unknown seller"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Two partial refunds",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/north"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 9750
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Half-cent fee",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/june"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 1969
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Pending items survive payout",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/june",
+            "body": {
+              "reference": "p"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "lines": [
+              {
+                "state": "PAID"
+              },
+              {
+                "state": "PENDING"
+              },
+              {
+                "state": "PENDING"
+              }
+            ]
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Change seller before transfer",
+      "input": {
+        "ui": [
+          {
+            "select": "seller",
+            "value": "june"
+          }
+        ],
+        "read": [
+          "release"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "release": "Release $19.69"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": false
+    },
+    {
+      "name": "Initial line count",
+      "input": {
+        "ui": [],
+        "read": [
+          "count"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "count": "3"
+        },
+        "responses": []
+      },
+      "preserve": true,
+      "hidden": false
+    },
+    {
+      "name": "Void adjustment does not duplicate revenue",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/oak"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 8287
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Small payout",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/pine"
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 994
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "State after replay",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/pine",
+            "body": {
+              "reference": "k"
+            }
+          },
+          {
+            "path": "/api/settlements/pine",
+            "body": {
+              "reference": "k"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 0
+          }
+        },
+        {
+          "status": 200,
+          "body": {
+            "lines": [
+              {
+                "state": "PAID"
+              },
+              {
+                "state": "PENDING"
+              }
+            ]
+          }
+        }
+      ],
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "After release, preview clears",
+      "input": {
+        "ui": [
+          {
+            "click": "release"
+          }
+        ],
+        "read": [
+          "release"
+        ],
+        "requests": []
+      },
+      "expected": {
+        "view": {
+          "release": "Release $0.00"
+        },
+        "responses": []
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Full payout and durable ledger",
+      "input": {
+        "ui": [
+          {
+            "click": "release"
+          },
+          {
+            "reload": true
+          }
+        ],
+        "read": [
+          "sent",
+          "state-103"
+        ],
+        "requests": [
+          {
+            "path": "/api/settlements/north"
+          }
+        ]
+      },
+      "expected": {
+        "view": {
+          "sent": "$97.50",
+          "state-103": "PENDING"
+        },
+        "responses": [
+          {
+            "status": 200,
+            "body": {
+              "transferredCents": 9750
+            }
+          }
+        ]
+      },
+      "preserve": false,
+      "hidden": true
+    },
+    {
+      "name": "Duplicate payout rejected",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/june",
+            "body": {
+              "reference": "a"
+            }
+          },
+          {
+            "path": "/api/settlements/june",
+            "body": {
+              "reference": "b"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 0
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "no balance"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Blank reference",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/oak",
+            "body": {
+              "reference": ""
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 400,
+          "body": {
+            "error": "reference required"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    },
+    {
+      "name": "Reference is merchant scoped",
+      "input": {
+        "requests": [
+          {
+            "path": "/api/settlements/oak",
+            "body": {
+              "reference": "x"
+            }
+          },
+          {
+            "path": "/api/settlements/pine",
+            "body": {
+              "reference": "x"
+            }
+          }
+        ]
+      },
+      "expected": [
+        {
+          "status": 200,
+          "body": {
+            "availableCents": 0
+          }
+        },
+        {
+          "status": 409,
+          "body": {
+            "error": "reference in use"
+          }
+        }
+      ],
+      "preserve": true,
+      "hidden": true
+    }
+  ]
+}

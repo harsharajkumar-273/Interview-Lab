@@ -1,0 +1,58 @@
+{
+  "id": "feature-flag-service",
+  "round": "project",
+  "title": "Deterministic Feature Flag Service",
+  "subtitle": "Build the flag service every big-tech platform runs behind its feature launches",
+  "difficulty": "L4",
+  "timeBudgetMin": 75,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["hashing", "distributed-systems", "api-design", "concurrency", "validation"],
+  "companies": ["Meta", "Google", "Uber", "Stripe"],
+  "accent": "hashing",
+  "brief": "Implement a deterministic feature-flag and experiment assignment service: stable bucketing, rule-based targeting, percentage rollouts, live rollout updates, and a thread-safe audit counter. The hidden suite asserts statistical properties, not just happy paths - so a plausibly-correct-looking implementation fails.",
+  "visibleCases": 2,
+  "hints": [
+    "Determinism means the bucket is a pure function of (flagKey, userId) - no randomness, no state lookup, no per-process salt.",
+    "Rollout is a threshold on that bucket, not a probability draw. Assigning twice must never flip a user.",
+    "Rule evaluation needs a priority order and a defined behaviour when the attribute is missing. Write that decision down before you code it.",
+    "The audit counter is shared mutable state. Decide where the lock goes and keep the bucketing (pure) outside it."
+  ],
+  "followUps": [
+    "Your bucket is a pure function of two strings. What happens when a team renames a flag key in production?",
+    "How would you extend this to percentage holds on a variant (A/B/C) without re-randomising users who are already bucketed?",
+    "Two services evaluate the same flag with different language SDKs. How do you guarantee they agree?",
+    "What is the failure mode if the flag store is unavailable when assign() is called, and what would you return?"
+  ],
+  "evaluationFocus": [
+    "Did they ask what 'deterministic' is anchored to before coding?",
+    "Do they separate the pure bucketing function from mutable state?",
+    "Do they reason about statistical uniformity rather than assuming any hash works?",
+    "Do they handle validation and unknown-flag paths explicitly?"
+  ],
+  "clarifications": [
+    {
+      "q": "Does the hash need to match a specific existing implementation?",
+      "a": "No. Any well-distributed, deterministic function of (flagKey, userId) is acceptable - the suite asserts properties, not literal bucket values. In a real system you would pin the algorithm and its salt for cross-language parity."
+    },
+    {
+      "q": "What should assign return for a flag that was never created?",
+      "a": "Return off with reason 'unknown_flag' and bucket -1. Do not throw: a missing flag must fail safe, not take down the caller."
+    },
+    {
+      "q": "Percentage rollouts: inclusive or exclusive bound?",
+      "a": "Rollout N means on when bucket < N, so 0 gives nobody and 100 gives everybody. Say that out loud in the interview."
+    },
+    {
+      "q": "Do rules apply before or after the rollout threshold?",
+      "a": "Rules first, in array order, first match wins. Rollout is the fallback for users no rule matched."
+    },
+    {
+      "q": "Should attributes be required?",
+      "a": "No. Missing attributes mean rules that need them simply do not match; the user falls through to the rollout."
+    },
+    {
+      "q": "What is the _audit op for?",
+      "a": "It exposes your counters so the concurrency case can check that every assignment was recorded exactly once. It is part of the required API."
+    }
+  ]
+}

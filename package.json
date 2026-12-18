@@ -1,0 +1,38 @@
+{
+  "name": "maang-interview-lab",
+  "version": "1.0.0",
+  "private": true,
+  "description": "MAANG-grade AI interview simulator: project/domain coding, DSA, system design and behavioral rounds with automated multi-language grading (Python, JavaScript, Java, C++).",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "bin": {
+    "lab": "./src/cli.js"
+  },
+  "scripts": {
+    "start": "node src/cli.js serve",
+    "ui": "node src/cli.js serve",
+    "cli": "node src/cli.js",
+    "list": "node src/cli.js list",
+    "doctor": "node src/cli.js doctor",
+    "selftest": "node scripts/selftest.js",
+    "selftest:fast": "node scripts/selftest.js --langs python,js",
+    "uismoke": "node scripts/uismoke.js",
+    "test": "node --test scripts/*.test.js",
+    "test:repos": "node --test scripts/assessment.test.js",
+    "test:spring": "node scripts/springtest.js",
+    "test:postgres": "node scripts/postgrestest.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "diff": "^8.0.3",
+    "esbuild": "^0.25.12",
+    "monaco-editor": "^0.52.2",
+    "pg": "^8.23.1",
+    "playwright-core": "^1.56.1",
+    "quickjs-emscripten": "^0.31.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  }
+}

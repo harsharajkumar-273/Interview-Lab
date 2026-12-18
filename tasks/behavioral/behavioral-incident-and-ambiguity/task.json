@@ -1,0 +1,48 @@
+{
+  "id": "behavioral-incident-and-ambiguity",
+  "round": "behavioral",
+  "title": "Behavioral: Incidents, Ambiguity and Saying No",
+  "subtitle": "The three questions that separate senior candidates from good engineers",
+  "difficulty": "L5",
+  "timeBudgetMin": 35,
+  "languages": [],
+  "tags": ["behavioral", "incident", "ambiguity", "prioritisation"],
+  "companies": ["Amazon", "Google", "Meta", "Netflix"],
+  "accent": "behavioral",
+  "brief": "A senior-level behavioural round on incidents you owned, work you scoped from ambiguity, and a time you said no. The interviewer will not accept a story without a metric, a decision, or a consequence.",
+  "visibleCases": 0,
+  "hints": [
+    "For an incident story, the interesting part is detection and decision-making, not the fix itself.",
+    "For ambiguity, show how you turned a vague ask into a scoped plan: what you cut, and why.",
+    "For saying no, the follow-up is always what you said yes to instead. Have that ready.",
+    "Every story needs a number and a consequence - what changed because of you."
+  ],
+  "followUps": [
+    "How long was the customer impact, and how did you know?",
+    "Who else needed to be convinced, and what did you say to them?",
+    "What did you cut from scope, and who was unhappy about it?",
+    "What risk did you accept knowingly?",
+    "If you had half the time, what would you have dropped first?"
+  ],
+  "evaluationFocus": [
+    "Tells incident stories with detection, decision and follow-through rather than a heroic fix",
+    "Demonstrates scoping from ambiguity: explicit assumptions, cuts and checkpoints",
+    "Shows judgement in saying no with an alternative, not just refusal",
+    "Quantifies impact and names the tradeoff accepted",
+    "Reflects on process changes that prevented recurrence"
+  ],
+  "clarifications": [
+    {
+      "q": "Do I need a real production incident?",
+      "a": "Any incident where you had responsibility works: a broken release, a data bug, a customer escalation, an outage during a demo."
+    },
+    {
+      "q": "How senior should the ambiguity story be?",
+      "a": "It should involve real scope decisions - what to build, what to drop, and how you convinced others."
+    },
+    {
+      "q": "Can the 'no' story be about a manager?",
+      "a": "Yes, as long as you describe the reasoning and the alternative you proposed."
+    }
+  ]
+}

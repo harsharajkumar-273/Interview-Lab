@@ -1,0 +1,7 @@
+{
+  "name": "cart",
+  "private": true,
+  "version": "1.8.0",
+  "main": "src/index.js",
+  "type": "commonjs"
+}

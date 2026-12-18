@@ -1,0 +1,60 @@
+{
+  "id": "rate-limiter-platform",
+  "round": "design",
+  "title": "Design a Multi-Tenant Rate Limiting Platform",
+  "subtitle": "One limiter for every service in the company — distributed, hot-configurable, honest under failure",
+  "difficulty": "L5",
+  "timeBudgetMin": 60,
+  "languages": [],
+  "tags": ["system-design", "distributed-state", "tradeoffs", "failure-modes"],
+  "companies": ["Google", "Stripe", "Uber", "Cloudflare"],
+  "accent": "distributed",
+  "brief": "Design the rate limiting service that every internal team calls before serving traffic. Hundreds of services, thousands of rules, sub-millisecond budget per decision, and a hard requirement that a limiter outage must not take down the fleet.",
+  "visibleCases": 0,
+  "hints": [
+    "Settle the contract first: what exactly is incremented, what is the decision latency budget, and who owns the state.",
+    "Central state gives accuracy and a network hop; local state gives latency and drift. Say how much drift you can afford before you pick.",
+    "A limiter that fails closed will eventually page you at 3am for the wrong reason. Decide the failure mode per use case.",
+    "Rules change hot. If every service polls a config service every second, you built a different bottleneck."
+  ],
+  "followUps": [
+    "Two data centers disagree about a tenant's counter. What does your system do, and what does the tenant see?",
+    "How do you roll out a limit change that is wrong, safely, in under a minute?",
+    "A tenant's traffic doubles every hour for a day. What breaks and what is your alert?",
+    "What happens during a network partition between the limiter and its state store?",
+    "How do you test that a limit is actually enforced under 100k concurrent clients?"
+  ],
+  "evaluationFocus": [
+    "Pins down the decision contract and latency budget before choosing an algorithm",
+    "Explicitly trades accuracy against latency and names the drift budget",
+    "Handles hot config reload without a polling stampede",
+    "States fail-open vs fail-closed per traffic class and defends it",
+    "Describes how limits are validated and rolled back safely"
+  ],
+  "clarifications": [
+    {
+      "q": "What is the traffic shape?",
+      "a": "About 2M decisions per second fleet-wide, p99 decision budget 1ms, with a small number of very hot keys (a handful of tenants generate most traffic)."
+    },
+    {
+      "q": "How accurate must the limit be?",
+      "a": "Within 5% over a 1-minute window. Say what you trade to get that, and what you would accept for the hot keys."
+    },
+    {
+      "q": "What happens if the limiter is unavailable?",
+      "a": "That is your decision to defend. Different traffic classes may need different answers."
+    },
+    {
+      "q": "Which algorithm?",
+      "a": "Your call — token bucket, sliding window log, sliding window counter. Defend the memory cost and burst semantics."
+    },
+    {
+      "q": "Where do rules live and how do clients learn about them?",
+      "a": "A control plane owns rules with versioning and audit. You decide how they reach the data plane."
+    },
+    {
+      "q": "Multi-region?",
+      "a": "Three regions, each serving its own traffic. Cross-region global limits are a bonus, not a requirement — say what it would cost."
+    }
+  ]
+}

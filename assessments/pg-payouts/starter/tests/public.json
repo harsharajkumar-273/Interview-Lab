@@ -1,0 +1,124 @@
+[
+  {
+    "name": "Unknown seller",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/settlements/missing"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 404,
+        "body": {
+          "error": "unknown seller"
+        }
+      }
+    ]
+  },
+  {
+    "name": "Two partial refunds",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/settlements/north"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "availableCents": 9750
+        }
+      }
+    ]
+  },
+  {
+    "name": "Half-cent fee",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/settlements/june"
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "availableCents": 1969
+        }
+      }
+    ]
+  },
+  {
+    "name": "Pending items survive payout",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/settlements/june",
+          "body": {
+            "reference": "p"
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "lines": [
+            {
+              "state": "PAID"
+            },
+            {
+              "state": "PENDING"
+            },
+            {
+              "state": "PENDING"
+            }
+          ]
+        }
+      }
+    ]
+  },
+  {
+    "name": "Change seller before transfer",
+    "input": {
+      "ui": [
+        {
+          "select": "seller",
+          "value": "june"
+        }
+      ],
+      "read": [
+        "release"
+      ],
+      "requests": []
+    },
+    "expected": {
+      "view": {
+        "release": "Release $19.69"
+      },
+      "responses": []
+    }
+  },
+  {
+    "name": "Initial line count",
+    "input": {
+      "ui": [],
+      "read": [
+        "count"
+      ],
+      "requests": []
+    },
+    "expected": {
+      "view": {
+        "count": "3"
+      },
+      "responses": []
+    }
+  }
+]

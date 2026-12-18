@@ -1,0 +1,64 @@
+{
+  "id": "lru-cache",
+  "round": "dsa",
+  "title": "LRU Cache with O(1) Operations",
+  "subtitle": "The cache every serving layer in the fleet actually runs - and yes, O(1) means O(1)",
+  "difficulty": "L4",
+  "timeBudgetMin": 45,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["data-structures", "hash-map", "linked-list", "complexity", "in-memory-state"],
+  "companies": ["Google", "Meta", "Amazon", "Uber", "Stripe"],
+  "accent": "data-structures",
+  "brief": "Implement the eviction core of an LRU cache: capacity configuration, put/get/delete, and an inspection hook that reveals recency order. Both eviction order and promotion rules are graded, including the two boundaries candidates skip (capacity 0 and capacity 1) and a long sequence that exposes a plausible-but-wrong recency bookkeeping scheme.",
+  "visibleCases": 2,
+  "hints": [
+    "A hash map gives you O(1) lookup but not O(1) recency. What second structure makes 'move this key to most-recently-used' and 'give me the least-recently-used key' both constant time?",
+    "Write the four recency transitions down before coding: a hit, an update of an existing key, an insertion that fits, and an insertion that must evict.",
+    "capacity 0 is not an error case - it is a valid configuration with a defined behaviour. Decide what put() reports when nothing can be stored.",
+    "A miss must not move anything. Ask yourself which of your operations touch the recency list, because a read that reorders the list on a miss will silently change eviction order later."
+  ],
+  "followUps": [
+    "Your put() returns the evicted key. What would a serving layer do with that, and what would you return instead if put() had to stay side-effect free?",
+    "This cache is not thread-safe. Where exactly would you put the lock, and what does that do to your O(1) claim under contention?",
+    "How would you add a TTL without giving up O(1) eviction?",
+    "You now need the 95th percentile of keys evicted in the last minute. Does that change the data structure?",
+    "If this had to survive a restart, what would you persist, and in what order, to rebuild exact recency?"
+  ],
+  "evaluationFocus": [
+    "Do they state the invariant 'hash map size == list length == size' before writing code?",
+    "Do they implement both promotion paths (get hit and put update) rather than only the hit path?",
+    "Do they handle capacity 0 and 1 as defined behaviour instead of throwing or dividing by zero?",
+    "Do they keep every operation O(1) - no scanning the map to find the LRU key, no sorting the order list?",
+    "Do they keep error paths side-effect free (a rejected call must not corrupt recency)?"
+  ],
+  "clarifications": [
+    {
+      "q": "What happens to the cache when configure() is called twice?",
+      "a": "configure() sets the capacity and clears the cache. It is the reset path: after it, size is 0 and order is empty. That is the documented behaviour."
+    },
+    {
+      "q": "What is the capacity before configure() is ever called?",
+      "a": "0. Until configured, the cache can store nothing, so put() reports size 0 and the key it just discarded."
+    },
+    {
+      "q": "Does a get() on a missing key change recency order?",
+      "a": "No. A miss returns found false and touches nothing. Only a hit promotes."
+    },
+    {
+      "q": "Is eviction order most-recently-used first or least-recently-used first?",
+      "a": "_state.order runs from most recently used to least recently used, so the last element is the next key to be evicted."
+    },
+    {
+      "q": "Is put() on an existing key an insert or an update?",
+      "a": "An update: the value is replaced, the key is promoted to most-recently-used, size does not grow and nothing is evicted."
+    },
+    {
+      "q": "Should delete() on an absent key raise?",
+      "a": "No. It returns deleted false and the unchanged size. Only invalid arguments raise; an absent key is a normal outcome."
+    },
+    {
+      "q": "Can values be anything, including null and nested objects?",
+      "a": "Yes. Values are stored and returned verbatim, so get() must let a caller tell 'stored null' (found true) apart from 'not present' (found false)."
+    }
+  ]
+}

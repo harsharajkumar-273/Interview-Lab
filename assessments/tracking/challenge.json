@@ -1,0 +1,354 @@
+{
+  "id": "tracking",
+  "title": "Delivery tracking",
+  "minutes": 45,
+  "brief": "Carrier webhooks arrive late or in bursts. Customers see delivered parcels in transit again and occasionally lose a delivery update.",
+  "patches": [
+    {
+      "file": "src/domain/status.js",
+      "before": "exports.closed = status => ['returned'].includes(status);",
+      "after": "exports.closed = status => ['delivered', 'returned'].includes(status);",
+      "issue": "Final deliveries are reopened",
+      "why": "Both terminal states must be immutable."
+    },
+    {
+      "file": "src/events/apply.js",
+      "before": "    if (event.at < current.at) return;",
+      "after": "    if (event.at <= current.at) return;",
+      "issue": "Duplicate scans advance progress",
+      "why": "Require a strictly newer scan."
+    },
+    {
+      "file": "src/events/apply.js",
+      "before": "    if (rank(event.status) < 0) return;",
+      "after": "    if (rank(event.status) < rank(current.status)) return;",
+      "issue": "Newer scans move backwards",
+      "why": "Compare the previous state before storing."
+    }
+  ],
+  "cases": [
+    {
+      "name": "First scan",
+      "input": [
+        [
+          "p",
+          1,
+          "created"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "p",
+            "at": 1,
+            "status": "created"
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Equal times",
+      "input": [
+        [
+          "p",
+          1,
+          "created"
+        ],
+        [
+          "p",
+          1,
+          "transit"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "p",
+            "at": 1,
+            "status": "created"
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Late origin scan",
+      "input": [
+        [
+          "p",
+          1,
+          "transit"
+        ],
+        [
+          "p",
+          2,
+          "created"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "p",
+            "at": 1,
+            "status": "transit"
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Closed parcel",
+      "input": [
+        [
+          "p",
+          1,
+          "delivered"
+        ],
+        [
+          "p",
+          2,
+          "returned"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "p",
+            "at": 1,
+            "status": "delivered"
+          }
+        ]
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Unknown code",
+      "input": [
+        [
+          "p",
+          1,
+          "pending"
+        ]
+      ],
+      "expected": {
+        "accepted": 0,
+        "parcels": []
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Batch ordering",
+      "input": [
+        [
+          "b",
+          2,
+          "transit"
+        ],
+        [
+          "a",
+          1,
+          "created"
+        ]
+      ],
+      "expected": {
+        "accepted": 2,
+        "parcels": [
+          {
+            "id": "a",
+            "at": 1,
+            "status": "created"
+          },
+          {
+            "id": "b",
+            "at": 2,
+            "status": "transit"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Replayed delivery",
+      "input": [
+        [
+          "x",
+          1,
+          "delivered"
+        ],
+        [
+          "x",
+          3,
+          "delivered"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "x",
+            "at": 1,
+            "status": "delivered"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Out of order",
+      "input": [
+        [
+          "a",
+          2,
+          "transit"
+        ],
+        [
+          "a",
+          1,
+          "nearby"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "a",
+            "at": 2,
+            "status": "transit"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Repeated time",
+      "input": [
+        [
+          "a",
+          4,
+          "nearby"
+        ],
+        [
+          "a",
+          4,
+          "delivered"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "a",
+            "at": 4,
+            "status": "nearby"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Older stage",
+      "input": [
+        [
+          "a",
+          4,
+          "nearby"
+        ],
+        [
+          "a",
+          5,
+          "transit"
+        ],
+        [
+          "a",
+          6,
+          "delivered"
+        ]
+      ],
+      "expected": {
+        "accepted": 2,
+        "parcels": [
+          {
+            "id": "a",
+            "at": 6,
+            "status": "delivered"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Unknown then valid",
+      "input": [
+        [
+          "x",
+          2,
+          "created"
+        ],
+        [
+          "x",
+          5,
+          "void"
+        ],
+        [
+          "x",
+          3,
+          "nearby"
+        ]
+      ],
+      "expected": {
+        "accepted": 2,
+        "parcels": [
+          {
+            "id": "x",
+            "at": 3,
+            "status": "nearby"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Return final",
+      "input": [
+        [
+          "q",
+          1,
+          "returned"
+        ],
+        [
+          "q",
+          2,
+          "created"
+        ]
+      ],
+      "expected": {
+        "accepted": 1,
+        "parcels": [
+          {
+            "id": "q",
+            "at": 1,
+            "status": "returned"
+          }
+        ]
+      },
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

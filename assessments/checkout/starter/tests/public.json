@@ -1,0 +1,121 @@
+[
+  {
+    "name": "Standard quote",
+    "input": {
+      "lines": [
+        {
+          "sku": "MUG",
+          "unitCents": 2000,
+          "quantity": 1
+        }
+      ],
+      "coupon": "",
+      "taxBps": 0,
+      "member": false
+    },
+    "expected": {
+      "status": 200,
+      "receipt": {
+        "subtotal": 2000,
+        "discount": 0,
+        "shipping": 499,
+        "tax": 0,
+        "total": 2499
+      }
+    }
+  },
+  {
+    "name": "Member with promotion",
+    "input": {
+      "lines": [
+        {
+          "sku": "MUG",
+          "unitCents": 2000,
+          "quantity": 1
+        }
+      ],
+      "coupon": "SAVE10",
+      "taxBps": 1000,
+      "member": true
+    },
+    "expected": {
+      "status": 200,
+      "receipt": {
+        "subtotal": 2000,
+        "discount": 200,
+        "shipping": 0,
+        "tax": 180,
+        "total": 1980
+      }
+    }
+  },
+  {
+    "name": "Shipping minimum",
+    "input": {
+      "lines": [
+        {
+          "sku": "MUG",
+          "unitCents": 2500,
+          "quantity": 2
+        }
+      ],
+      "coupon": "",
+      "taxBps": 0,
+      "member": false
+    },
+    "expected": {
+      "status": 200,
+      "receipt": {
+        "subtotal": 5000,
+        "discount": 0,
+        "shipping": 0,
+        "tax": 0,
+        "total": 5000
+      }
+    }
+  },
+  {
+    "name": "Fractional tax",
+    "input": {
+      "lines": [
+        {
+          "sku": "MUG",
+          "unitCents": 105,
+          "quantity": 1
+        }
+      ],
+      "coupon": "",
+      "taxBps": 1000,
+      "member": false
+    },
+    "expected": {
+      "status": 200,
+      "receipt": {
+        "subtotal": 105,
+        "discount": 0,
+        "shipping": 499,
+        "tax": 11,
+        "total": 615
+      }
+    }
+  },
+  {
+    "name": "Reject zero units",
+    "input": {
+      "lines": [
+        {
+          "sku": "MUG",
+          "unitCents": 5,
+          "quantity": 0
+        }
+      ],
+      "coupon": "",
+      "taxBps": 0,
+      "member": false
+    },
+    "expected": {
+      "status": 422,
+      "error": "BAD_QUANTITY"
+    }
+  }
+]

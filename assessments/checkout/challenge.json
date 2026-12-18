@@ -1,0 +1,382 @@
+{
+  "id": "checkout",
+  "title": "Checkout pricing",
+  "minutes": 45,
+  "brief": "Support flagged incorrect receipts after the promotion engine rollout. Finance sees mismatched totals between the quote endpoint and settlement.",
+  "patches": [
+    {
+      "file": "src/services/quote.js",
+      "before": "  const tax = taxOn(subtotal, taxBps);",
+      "after": "  const tax = taxOn(net, taxBps);",
+      "issue": "Discounted orders are overtaxed",
+      "why": "Apply the rate to merchandise after the promotion."
+    },
+    {
+      "file": "src/domain/promotions.js",
+      "before": "  member || net > FREE_AT ? 0 : STANDARD_FEE;",
+      "after": "  member || net >= FREE_AT ? 0 : STANDARD_FEE;",
+      "issue": "Shipping charged at the threshold",
+      "why": "The shipping minimum is inclusive."
+    },
+    {
+      "file": "src/domain/tax.js",
+      "before": "exports.taxOn = (amount, bps) => Math.floor(amount * bps / BASIS);",
+      "after": "exports.taxOn = (amount, bps) => Math.round(amount * bps / BASIS);",
+      "issue": "Some tax lines are one cent short",
+      "why": "Round tax once, including half-cent ties."
+    }
+  ],
+  "cases": [
+    {
+      "name": "Standard quote",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 2000,
+            "quantity": 1
+          }
+        ],
+        "coupon": "",
+        "taxBps": 0,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 2000,
+          "discount": 0,
+          "shipping": 499,
+          "tax": 0,
+          "total": 2499
+        }
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Member with promotion",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 2000,
+            "quantity": 1
+          }
+        ],
+        "coupon": "SAVE10",
+        "taxBps": 1000,
+        "member": true
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 2000,
+          "discount": 200,
+          "shipping": 0,
+          "tax": 180,
+          "total": 1980
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Shipping minimum",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 2500,
+            "quantity": 2
+          }
+        ],
+        "coupon": "",
+        "taxBps": 0,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 5000,
+          "discount": 0,
+          "shipping": 0,
+          "tax": 0,
+          "total": 5000
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Fractional tax",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 105,
+            "quantity": 1
+          }
+        ],
+        "coupon": "",
+        "taxBps": 1000,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 105,
+          "discount": 0,
+          "shipping": 499,
+          "tax": 11,
+          "total": 615
+        }
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Reject zero units",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 5,
+            "quantity": 0
+          }
+        ],
+        "coupon": "",
+        "taxBps": 0,
+        "member": false
+      },
+      "expected": {
+        "status": 422,
+        "error": "BAD_QUANTITY"
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Member shipping",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 20,
+            "quantity": 4
+          }
+        ],
+        "coupon": "",
+        "taxBps": 0,
+        "member": true
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 80,
+          "discount": 0,
+          "shipping": 0,
+          "tax": 0,
+          "total": 80
+        }
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Threshold across SKUs",
+      "input": {
+        "lines": [
+          {
+            "unitCents": 4000,
+            "quantity": 1
+          },
+          {
+            "unitCents": 1000,
+            "quantity": 1
+          }
+        ]
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 5000,
+          "discount": 0,
+          "shipping": 0,
+          "tax": 0,
+          "total": 5000
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Mixed discounts",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 1345,
+            "quantity": 3
+          }
+        ],
+        "coupon": "SAVE10",
+        "taxBps": 875,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 4035,
+          "discount": 404,
+          "shipping": 499,
+          "tax": 318,
+          "total": 4448
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Small taxable amount",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 19,
+            "quantity": 1
+          }
+        ],
+        "coupon": "",
+        "taxBps": 500,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 19,
+          "discount": 0,
+          "shipping": 499,
+          "tax": 1,
+          "total": 519
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Unknown promo",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 4999,
+            "quantity": 1
+          }
+        ],
+        "coupon": "HELLO",
+        "taxBps": 100,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 4999,
+          "discount": 0,
+          "shipping": 499,
+          "tax": 50,
+          "total": 5548
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Free delivery after coupon",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 5556,
+            "quantity": 1
+          }
+        ],
+        "coupon": "SAVE10",
+        "taxBps": 0,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 5556,
+          "discount": 556,
+          "shipping": 0,
+          "tax": 0,
+          "total": 5000
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Empty request",
+      "input": {
+        "lines": []
+      },
+      "expected": {
+        "status": 422,
+        "error": "EMPTY_BASKET"
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Large taxable purchase",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 2359,
+            "quantity": 4
+          }
+        ],
+        "coupon": "SAVE10",
+        "taxBps": 725,
+        "member": false
+      },
+      "expected": {
+        "status": 200,
+        "receipt": {
+          "subtotal": 9436,
+          "discount": 944,
+          "shipping": 0,
+          "tax": 616,
+          "total": 9108
+        }
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Reject negative rate",
+      "input": {
+        "lines": [
+          {
+            "sku": "MUG",
+            "unitCents": 50,
+            "quantity": 1
+          }
+        ],
+        "coupon": "",
+        "taxBps": -5,
+        "member": false
+      },
+      "expected": {
+        "status": 422,
+        "error": "BAD_RATE"
+      },
+      "hidden": true,
+      "preserve": true
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 390 220">
+ <defs>
+  <linearGradient id="rock" x2=".2" y2="1"><stop stop-color="#87a8ff"/><stop offset="1" stop-color="#394eae"/></linearGradient>
+  <pattern id="grid" width="30" height="30" patternUnits="userSpaceOnUse"><path d="M30 0H0V30" fill="none" stroke="#b7ceff" opacity=".11"/></pattern>
+  <linearGradient id="fade"><stop stop-color="white" stop-opacity="0"/><stop offset=".45" stop-color="white"/></linearGradient>
+  <mask id="edge"><path fill="url(#fade)" d="M0 0H390V220H0z"/></mask>
+ </defs>
+ <g mask="url(#edge)">
+  <path fill="url(#grid)" d="M0 0H390V220H0z"/>
+  <circle cx="272" cy="112" r="83" fill="#718bfa" opacity=".14"/>
+  <circle cx="272" cy="112" r="66" fill="#718bfa" opacity=".17"/>
+  <path fill="#354a95" d="M0 220 122 108 165 152 206 111 289 162 364 93 390 118V220"/>
+  <path fill="url(#rock)" d="M38 220 149 147 179 157 272 67 390 200V220"/>
+  <path fill="#273d91" d="M272 67 253 135 281 152 261 189 306 220H390V200"/>
+  <path fill="#d0e5ff" d="M223 115 272 67 310 110 276 93 257 108 251 99"/>
+  <path fill="#192d70" d="M10 220 106 182 163 197 228 174 299 211 390 152V220"/>
+  <path d="M88 218Q99 206 153 200T186 174 215 145 244 119 267 90" fill="none" stroke="#a3ffde" stroke-width="2" stroke-dasharray="5 5"/>
+  <g fill="#80f3ce" stroke="#183169" stroke-width="2"><circle cx="156" cy="200" r="5"/><circle cx="186" cy="174" r="5"/><circle cx="215" cy="145" r="5"/></g>
+  <path stroke="#fff" stroke-width="2" d="M272 68V21"/><path fill="#83ffd3" d="M273 22 309 33 273 45z"/>
+  <path stroke="#bdd5ff" stroke-width="2" d="M150 65h10m-5-5v10m191-16h8m-4-4v8M199 28h6m-3-3v6"/>
+ </g>
+</svg>

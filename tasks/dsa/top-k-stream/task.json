@@ -1,0 +1,64 @@
+{
+  "id": "top-k-stream",
+  "round": "dsa",
+  "title": "Top-K Frequent Items in a Stream",
+  "subtitle": "The realtime leaderboard primitive: exact counts, and a tie-break that has to survive a restart",
+  "difficulty": "L4",
+  "timeBudgetMin": 45,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["data-structures", "hashing", "ordering", "streaming", "validation"],
+  "companies": ["Google", "Amazon", "Meta", "Netflix", "Datadog"],
+  "accent": "data-structures",
+  "brief": "Maintain running frequencies over an unbounded stream of items and answer top-k queries. Counts, bulk increments and the ordering are all graded; the interesting half is the deterministic tie-break, because 'count descending, then item ascending' is what makes two replicas of the same service return the same leaderboard.",
+  "visibleCases": 2,
+  "hints": [
+    "One structure gives you the counts. The ordering is a separate decision: write your comparator down before you code, and include the tie-break.",
+    "A tie-break that depends on hash iteration order or insertion order passes your manual test and fails the moment the input order changes. It has to be a total order over (count, item).",
+    "Bulk increments (`count`) are part of the API, so a heavy-hitter fixture fits in a readable case. Decide whether the increment is validated before or after the item is recorded.",
+    "k is a query parameter, not cache state: k greater than the number of distinct items is legal, k = 0 is legal, and neither may raise."
+  ],
+  "followUps": [
+    "Your stream is now 10 billion events a day and only the top 100 matter. What do you stop storing, and what exactly do you lose?",
+    "Two replicas merge their counters. Does your tie-break still produce one leaderboard, and what has to be true about the merge?",
+    "How would you answer 'top 3 in the last 5 minutes' without keeping every event?",
+    "Approximate heavy hitters would be cheaper than exact counts. Which of the graded properties would you have to give up, and who would notice?",
+    "Your `top` call is O(d log d) over distinct items. When does that become the bottleneck, and what do you do about it?"
+  ],
+  "evaluationFocus": [
+    "Do they define the ordering as a total order (count, item) rather than 'sort by count'?",
+    "Do they separate counting from ordering instead of trying to keep a sorted structure on every push?",
+    "Do they treat k as a query parameter, including k = 0 and k > distinct?",
+    "Do they validate increments before mutating state, so a rejected push is a no-op?",
+    "Can they reason about what a bounded heap changes (O(d log k)) versus a full sort?"
+  ],
+  "clarifications": [
+    {
+      "q": "What exactly is the tie-break when two items have the same count?",
+      "a": "Plain lexicographic comparison of the item strings, ascending. So 'item10' sorts before 'item9' - it is not numeric-aware - and 'delta' sorts before 'gamma'."
+    },
+    {
+      "q": "Is the order supposed to be stable across calls with unchanged counts?",
+      "a": "It is a total order over (count, item), so two identical states always produce an identical list. Nothing may depend on insertion order or hash iteration order."
+    },
+    {
+      "q": "What does push return?",
+      "a": "The item's new total and the number of distinct items seen so far: {count, distinct}. That lets a caller observe the counter without a second query."
+    },
+    {
+      "q": "Does push with a count add to the counter or replace it?",
+      "a": "It adds. push(item, count) means 'this item appeared count more times', and count defaults to 1."
+    },
+    {
+      "q": "What should top do when k is larger than the number of distinct items?",
+      "a": "Return all of them, ordered. Never pad, never raise."
+    },
+    {
+      "q": "And when k is 0?",
+      "a": "Return an empty items array. Zero is a valid k; negative is not and must raise."
+    },
+    {
+      "q": "Do rejected pushes change anything?",
+      "a": "No. Validation happens before any counter is touched, so a bad count or a bad item leaves counts, distinct and total exactly as they were."
+    }
+  ]
+}

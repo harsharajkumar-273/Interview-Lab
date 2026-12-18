@@ -1,0 +1,67 @@
+{
+  "id": "rate-limiter",
+  "round": "project",
+  "title": "Thread-safe Multi-Key Rate Limiter",
+  "subtitle": "Token buckets, fractional refill, bounded memory and one very hot key",
+  "difficulty": "L4",
+  "timeBudgetMin": 70,
+  "languages": ["python", "js", "java", "cpp"],
+  "tags": ["concurrency", "token-bucket", "api-design", "validation", "memory-bounds"],
+  "companies": ["Stripe", "Cloudflare", "Google", "Uber"],
+  "accent": "concurrency",
+  "brief": "Build the limiter an API gateway calls on every request: per-key token buckets, a fractional refill that is never lost and never inflated, an injected clock, a bounded-memory eviction policy for idle keys, and a read-modify-write that stays correct when eight threads hammer the same key. The hidden suite asserts exact invariants - granted tokens, eviction points, audit totals - so an implementation that looks right but drifts under load fails.",
+  "visibleCases": 2,
+  "hints": [
+    "Two numbers per key, three at most: a token balance and the timestamp of the last refill. Decide now whether the balance is a float or an integer, and what happens to the remainder.",
+    "Refill is a function of elapsed logical time, not of how many times acquire() was called. Compute it lazily from the last refill point and cap it at capacity - that is the whole trick.",
+    "The bucket read-modify-write is one indivisible step. If you read the balance, decide, and write it back while holding nothing, two threads can both see one token.",
+    "Eviction is only free when the bucket you drop would have been full anyway. Dropping a drained bucket hands the caller free tokens."
+  ],
+  "followUps": [
+    "Your limiter holds one lock. What does throughput look like on 16 cores with 64 hot keys, and what would you shard?",
+    "A client honours retryAfterMs exactly. What happens if a thousand clients retry at that instant, and what would you add?",
+    "How would you make the bucket state survive a process restart without losing the fraction of a token?",
+    "Your eviction policy forgets a drained bucket after 60 idle seconds. Which caller does that hurt, and how would you bound the damage?"
+  ],
+  "evaluationFocus": [
+    "Do they define the token balance as continuous and keep the remainder, or do they truncate and lose it?",
+    "Do they treat 'elapsed time' as the only refill source and inject the clock instead of sleeping?",
+    "Do they see that the read-decide-write on one bucket must be atomic, and place the lock accordingly?",
+    "Do they notice that eviction is only safe for buckets that would already be full?",
+    "Do they validate capacity, refill rate and token count before mutating anything?"
+  ],
+  "clarifications": [
+    {
+      "q": "Is the token balance a float or an integer?",
+      "a": "Continuous. A bucket at 0.5 capacity with a 1 token/s refill gains 0.25 tokens in 250ms, and four such waits must buy exactly one token. If you truncate on every refill you lose the fraction - that is the single most common failure in this round."
+    },
+    {
+      "q": "When does a bucket refill?",
+      "a": "Lazily, inside acquire(), from (now - lastRefillMs) * refillPerSecond / 1000, capped at capacity. No timer thread, and no background work: the clock is the only input."
+    },
+    {
+      "q": "What does acquire return when the request is refused?",
+      "a": "allowed false, the whole tokens still available in remaining, and retryAfterMs - the smallest whole number of milliseconds after which the same request would succeed. Omit retryAfterMs entirely when refillPerSecond is 0, because the wait is infinite."
+    },
+    {
+      "q": "May I use the system clock?",
+      "a": "No. The clock starts at 0 for every case and only advance_clock moves it. A wall-clock implementation is not reproducible and the suite detects it."
+    },
+    {
+      "q": "What happens for a key nobody configured?",
+      "a": "It gets the documented default policy (capacity 10, refill 1/s) rather than an error: a limiter that rejects traffic because a config is missing takes the product down. _state reports configured false for such a key."
+    },
+    {
+      "q": "How do I know a bucket is safe to evict?",
+      "a": "Only if it would already be full at the current logical time - then dropping it and starting it full is lossless. An idle timer alone is not enough: a drained bucket with a slow refill is still drained after an hour."
+    },
+    {
+      "q": "Should retryAfterMs round up or down?",
+      "a": "Up. Rounding down sends the client back a fraction of a millisecond early and it gets refused again; ceil is the only hint that is always safe."
+    },
+    {
+      "q": "What is _audit for?",
+      "a": "It exposes requests, allowed, rejected and grantedTokens so the concurrency case can prove that 1600 racing calls granted exactly capacity tokens and dropped no counter update."
+    }
+  ]
+}

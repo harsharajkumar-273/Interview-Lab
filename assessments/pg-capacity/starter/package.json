@@ -1,0 +1,14 @@
+{
+  "name": "capacity",
+  "private": true,
+  "scripts": {
+    "build": "esbuild src/ui/main.jsx --bundle --jsx=automatic --outfile=src/main/resources/static/bundle.js"
+  },
+  "dependencies": {
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.12"
+  }
+}

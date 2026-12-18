@@ -1,0 +1,2833 @@
+{
+  "version": 1,
+  "note": "Every expectation is derived from the contract in spec.md, never from an implementation quirk. The long and aggregate cases assert invariants (size == order length, eviction count) rather than a specific internal layout.",
+  "cases": [
+    {
+      "id": "put-get-roundtrip",
+      "name": "put then get round-trips a value and reports one entry",
+      "visible": true,
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "session:1",
+            "value": "token-a"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "session:1"
+          },
+          "expect": {
+            "found": true,
+            "value": "token-a"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "session:404"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 1,
+            "order": [
+              "session:1"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "eviction-order-lru",
+      "name": "The least recently used key is the one evicted, not the oldest inserted",
+      "visible": true,
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          },
+          "expect": {
+            "size": 2,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          },
+          "expect": {
+            "size": 3,
+            "evicted": null
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "a",
+              "c",
+              "b"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 4
+          },
+          "expect": {
+            "size": 3,
+            "evicted": "b"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "d",
+              "a",
+              "c"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "get-promotes-recency",
+      "name": "A get hit promotes: the read key survives the next eviction",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 2,
+            "order": [
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 2,
+            "order": [
+              "a",
+              "b"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          },
+          "expect": {
+            "size": 2,
+            "evicted": "b"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 2,
+            "order": [
+              "c",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": true,
+            "value": 1
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "c"
+          },
+          "expect": {
+            "found": true,
+            "value": 3
+          }
+        }
+      ]
+    },
+    {
+      "id": "put-existing-promotes",
+      "name": "Updating an existing key promotes it and evicts nothing",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "c",
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 10
+          },
+          "expect": {
+            "size": 3,
+            "evicted": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "a",
+              "c",
+              "b"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 4
+          },
+          "expect": {
+            "size": 3,
+            "evicted": "b"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "d",
+              "a",
+              "c"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": true,
+            "value": 10
+          }
+        }
+      ]
+    },
+    {
+      "id": "miss-does-not-promote",
+      "name": "A get on a missing key changes nothing about recency order",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "c",
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "nope"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "c",
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 4
+          },
+          "expect": {
+            "size": 3,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "d",
+              "c",
+              "b"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "update-existing-no-growth",
+      "name": "Rewriting the same key never grows the cache",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k",
+            "value": 1
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k",
+            "value": 2
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k",
+            "value": 3
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k"
+          },
+          "expect": {
+            "found": true,
+            "value": 3
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 1,
+            "order": [
+              "k"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "capacity-one",
+      "name": "A capacity of one holds exactly one entry",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          },
+          "expect": {
+            "size": 1,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "found": true,
+            "value": 2
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 1,
+            "order": [
+              "b"
+            ]
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "deleted": true,
+            "size": 0
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "capacity-zero",
+      "name": "A capacity of zero stores nothing and says which key it discarded",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 0
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          },
+          "expect": {
+            "size": 0,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          },
+          "expect": {
+            "size": 0,
+            "evicted": "b"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "deleted": false,
+            "size": 0
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 0,
+            "order": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "default-capacity-zero",
+      "name": "Before configure() the cache has capacity zero",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          },
+          "expect": {
+            "size": 0,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 0,
+            "order": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-then-reinsert",
+      "name": "A deleted key re-enters at the front of the order",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "c",
+              "b",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "deleted": true,
+            "size": 2
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 2,
+            "order": [
+              "c",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 9
+          },
+          "expect": {
+            "size": 3,
+            "evicted": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "b",
+              "c",
+              "a"
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 4
+          },
+          "expect": {
+            "size": 3,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 3,
+            "order": [
+              "d",
+              "b",
+              "c"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "b"
+          },
+          "expect": {
+            "found": true,
+            "value": 9
+          }
+        }
+      ]
+    },
+    {
+      "id": "delete-absent",
+      "name": "Deleting an absent key is a no-op, not an error",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 2
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "ghost"
+          },
+          "expect": {
+            "deleted": false,
+            "size": 0
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "deleted": true,
+            "size": 0
+          }
+        },
+        {
+          "op": "delete",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "deleted": false,
+            "size": 0
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 0,
+            "order": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "evicted-reporting",
+      "name": "put reports exactly which key it evicted",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          },
+          "expect": {
+            "size": 1,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          },
+          "expect": {
+            "size": 2,
+            "evicted": null
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          },
+          "expect": {
+            "size": 2,
+            "evicted": "a"
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 4
+          },
+          "expect": {
+            "size": 2,
+            "evicted": "b"
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "d",
+            "value": 5
+          },
+          "expect": {
+            "size": 2,
+            "evicted": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 2,
+            "order": [
+              "d",
+              "c"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "d"
+          },
+          "expect": {
+            "found": true,
+            "value": 5
+          }
+        }
+      ]
+    },
+    {
+      "id": "value-fidelity",
+      "name": "Strings, numbers, booleans, null, objects and arrays all round-trip",
+      "weight": 2,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 10
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "s",
+            "value": "hello world"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "s"
+          },
+          "expect": {
+            "found": true,
+            "value": "hello world"
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "n",
+            "value": 42
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "n"
+          },
+          "expect": {
+            "found": true,
+            "value": 42
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "f",
+            "value": 3.5
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "f"
+          },
+          "expect": {
+            "found": true,
+            "value": 3.5
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "t",
+            "value": true
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "t"
+          },
+          "expect": {
+            "found": true,
+            "value": true
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "o",
+            "value": {
+              "x": 1,
+              "y": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "o"
+          },
+          "expect": {
+            "found": true,
+            "value": {
+              "x": 1,
+              "y": [
+                1,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "arr",
+            "value": [
+              1,
+              "two",
+              false
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "arr"
+          },
+          "expect": {
+            "found": true,
+            "value": [
+              1,
+              "two",
+              false
+            ]
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "z",
+            "value": null
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "z"
+          },
+          "expect": {
+            "found": true,
+            "value": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 7,
+            "order": [
+              "z",
+              "arr",
+              "o",
+              "t",
+              "f",
+              "n",
+              "s"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "invalid-capacity-negative",
+      "name": "A negative capacity is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {
+        "capacity": -1
+      },
+      "expectError": "capacity"
+    },
+    {
+      "id": "invalid-capacity-fractional",
+      "name": "A fractional capacity is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {
+        "capacity": 2.5
+      },
+      "expectError": "capacity"
+    },
+    {
+      "id": "invalid-capacity-missing",
+      "name": "A missing capacity is rejected",
+      "weight": 1,
+      "mode": "call",
+      "op": "configure",
+      "args": {},
+      "expectError": "capacity"
+    },
+    {
+      "id": "invalid-key-empty",
+      "name": "An empty key is rejected and leaves the cache intact",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "keep",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "",
+            "value": 2
+          },
+          "expectError": "key must be"
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": ""
+          },
+          "expectError": "key must be"
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 1,
+            "order": [
+              "keep"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "keep"
+          },
+          "expect": {
+            "found": true,
+            "value": 1
+          }
+        }
+      ]
+    },
+    {
+      "id": "reconfigure-clears",
+      "name": "configure() resets the cache and the new capacity takes effect",
+      "weight": 1,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "a",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "b",
+            "value": 2
+          }
+        },
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 5
+          },
+          "expect": {
+            "ok": true,
+            "capacity": 5
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "a"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 0,
+            "order": []
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "c",
+            "value": 3
+          }
+        },
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 1
+          },
+          "expect": {
+            "ok": true,
+            "capacity": 1
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 0,
+            "order": []
+          }
+        }
+      ]
+    },
+    {
+      "id": "long-sequence-consistency",
+      "name": "Two hundred interleaved operations leave size and order consistent",
+      "weight": 3,
+      "mode": "steps",
+      "steps": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 5
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k0",
+            "value": 0
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k1",
+            "value": 1
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k2",
+            "value": 2
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k3",
+            "value": 3
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k4",
+            "value": 4
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k5",
+            "value": 5
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k6",
+            "value": 6
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k7",
+            "value": 7
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k8",
+            "value": 8
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k9",
+            "value": 9
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k10",
+            "value": 10
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k11",
+            "value": 11
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k12",
+            "value": 12
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k13",
+            "value": 13
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k14",
+            "value": 14
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k15",
+            "value": 15
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k16",
+            "value": 16
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k17",
+            "value": 17
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k18",
+            "value": 18
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k19",
+            "value": 19
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k20",
+            "value": 20
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k21",
+            "value": 21
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k22",
+            "value": 22
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k23",
+            "value": 23
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k24",
+            "value": 24
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k25",
+            "value": 25
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k26",
+            "value": 26
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k27",
+            "value": 27
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k28",
+            "value": 28
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k29",
+            "value": 29
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k30",
+            "value": 30
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k31",
+            "value": 31
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k32",
+            "value": 32
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k33",
+            "value": 33
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k34",
+            "value": 34
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k35",
+            "value": 35
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k36",
+            "value": 36
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k37",
+            "value": 37
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k38",
+            "value": 38
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k39",
+            "value": 39
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k40",
+            "value": 40
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k41",
+            "value": 41
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k42",
+            "value": 42
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k43",
+            "value": 43
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k44",
+            "value": 44
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k45",
+            "value": 45
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k46",
+            "value": 46
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k47",
+            "value": 47
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k48",
+            "value": 48
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k49",
+            "value": 49
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k50",
+            "value": 50
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k51",
+            "value": 51
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k52",
+            "value": 52
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k53",
+            "value": 53
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k54",
+            "value": 54
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k55",
+            "value": 55
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k56",
+            "value": 56
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k57",
+            "value": 57
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k58",
+            "value": 58
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k59",
+            "value": 59
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k60",
+            "value": 60
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k61",
+            "value": 61
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k62",
+            "value": 62
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k63",
+            "value": 63
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k64",
+            "value": 64
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k65",
+            "value": 65
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k66",
+            "value": 66
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k67",
+            "value": 67
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k68",
+            "value": 68
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k69",
+            "value": 69
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k70",
+            "value": 70
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k71",
+            "value": 71
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k72",
+            "value": 72
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k73",
+            "value": 73
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k74",
+            "value": 74
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k75",
+            "value": 75
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k76",
+            "value": 76
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k77",
+            "value": 77
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k78",
+            "value": 78
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k79",
+            "value": 79
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k80",
+            "value": 80
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k81",
+            "value": 81
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k82",
+            "value": 82
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k83",
+            "value": 83
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k84",
+            "value": 84
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k85",
+            "value": 85
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k86",
+            "value": 86
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k87",
+            "value": 87
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k88",
+            "value": 88
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k89",
+            "value": 89
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k90",
+            "value": 90
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k91",
+            "value": 91
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k92",
+            "value": 92
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k93",
+            "value": 93
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k94",
+            "value": 94
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k95",
+            "value": 95
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k96",
+            "value": 96
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k97",
+            "value": 97
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k98",
+            "value": 98
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k99",
+            "value": 99
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k100",
+            "value": 100
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k101",
+            "value": 101
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k102",
+            "value": 102
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k103",
+            "value": 103
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k104",
+            "value": 104
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k105",
+            "value": 105
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k106",
+            "value": 106
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k107",
+            "value": 107
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k108",
+            "value": 108
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k109",
+            "value": 109
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k110",
+            "value": 110
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k111",
+            "value": 111
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k112",
+            "value": 112
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k113",
+            "value": 113
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k114",
+            "value": 114
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k115",
+            "value": 115
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k116",
+            "value": 116
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k117",
+            "value": 117
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k118",
+            "value": 118
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k119",
+            "value": 119
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k120",
+            "value": 120
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k121",
+            "value": 121
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k122",
+            "value": 122
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k123",
+            "value": 123
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k124",
+            "value": 124
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k125",
+            "value": 125
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k126",
+            "value": 126
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k127",
+            "value": 127
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k128",
+            "value": 128
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k129",
+            "value": 129
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k130",
+            "value": 130
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k131",
+            "value": 131
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k132",
+            "value": 132
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k133",
+            "value": 133
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k134",
+            "value": 134
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k135",
+            "value": 135
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k136",
+            "value": 136
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k137",
+            "value": 137
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k138",
+            "value": 138
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k139",
+            "value": 139
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k140",
+            "value": 140
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k141",
+            "value": 141
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k142",
+            "value": 142
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k143",
+            "value": 143
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k144",
+            "value": 144
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k145",
+            "value": 145
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k146",
+            "value": 146
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k147",
+            "value": 147
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k148",
+            "value": 148
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k149",
+            "value": 149
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k150",
+            "value": 150
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k151",
+            "value": 151
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k152",
+            "value": 152
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k153",
+            "value": 153
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k154",
+            "value": 154
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k155",
+            "value": 155
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k156",
+            "value": 156
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k157",
+            "value": 157
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k158",
+            "value": 158
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k159",
+            "value": 159
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k160",
+            "value": 160
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k161",
+            "value": 161
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k162",
+            "value": 162
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k163",
+            "value": 163
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k164",
+            "value": 164
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k165",
+            "value": 165
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k166",
+            "value": 166
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k167",
+            "value": 167
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k168",
+            "value": 168
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k169",
+            "value": 169
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k170",
+            "value": 170
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k171",
+            "value": 171
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k172",
+            "value": 172
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k173",
+            "value": 173
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k174",
+            "value": 174
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k175",
+            "value": 175
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k176",
+            "value": 176
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k177",
+            "value": 177
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k178",
+            "value": 178
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k179",
+            "value": 179
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k180",
+            "value": 180
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k181",
+            "value": 181
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k182",
+            "value": 182
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k183",
+            "value": 183
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k184",
+            "value": 184
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k185",
+            "value": 185
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k186",
+            "value": 186
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k187",
+            "value": 187
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k188",
+            "value": 188
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k189",
+            "value": 189
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k190",
+            "value": 190
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k191",
+            "value": 191
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k192",
+            "value": 192
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k193",
+            "value": 193
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k194",
+            "value": 194
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k195",
+            "value": 195
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k196",
+            "value": 196
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k197",
+            "value": 197
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k198",
+            "value": 198
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k199",
+            "value": 199
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k196"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k195"
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k199"
+          }
+        },
+        {
+          "op": "put",
+          "args": {
+            "key": "k200",
+            "value": 200
+          },
+          "expect": {
+            "size": 5,
+            "evicted": "k197"
+          }
+        },
+        {
+          "op": "_state",
+          "args": {},
+          "expect": {
+            "size": 5,
+            "order": [
+              "k200",
+              "k199",
+              "k195",
+              "k196",
+              "k198"
+            ]
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k197"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k198"
+          },
+          "expect": {
+            "found": true,
+            "value": 198
+          }
+        },
+        {
+          "op": "get",
+          "args": {
+            "key": "k0"
+          },
+          "expect": {
+            "found": false,
+            "value": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "throughput-consistency",
+      "name": "2500 puts into a 1000-entry cache evict exactly 1500 keys",
+      "weight": 3,
+      "mode": "aggregate",
+      "setup": [
+        {
+          "op": "configure",
+          "args": {
+            "capacity": 1000
+          }
+        }
+      ],
+      "op": "put",
+      "args": {
+        "key": "k{i}",
+        "value": "{i}"
+      },
+      "count": 2500,
+      "assert": [
+        {
+          "path": "evicted",
+          "rate": 0.6,
+          "tolerance": 0
+        },
+        {
+          "path": "size",
+          "distinct": 1000
+        }
+      ]
+    }
+  ]
+}

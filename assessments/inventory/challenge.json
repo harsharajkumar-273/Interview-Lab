@@ -1,0 +1,381 @@
+{
+  "id": "inventory",
+  "title": "Inventory reservations",
+  "minutes": 60,
+  "brief": "Two checkout workers read the same stock snapshot. Operations reports oversold units and holds that disappear after a retry. Reproduce the interleaving before editing.",
+  "patches": [
+    {
+      "file": "src/services/reservations.js",
+      "before": "  if (stock.holds.get(id)?.active) return 'replay';",
+      "after": "  if (stock.holds.has(id)) return 'replay';",
+      "issue": "A released hold returns",
+      "why": "Retain the idempotency key after release."
+    },
+    {
+      "file": "src/services/reservations.js",
+      "before": "  stock.adjust(1);",
+      "after": "  stock.adjust(hold.units);",
+      "issue": "Bulk release leaks stock",
+      "why": "Restore the recorded quantity."
+    },
+    {
+      "file": "src/domain/checks.js",
+      "before": "  if (observed > stock.version) return 'stale';",
+      "after": "  if (observed !== stock.version) return 'stale';",
+      "issue": "Competing workers both commit",
+      "why": "Reject any mismatch, including an old snapshot."
+    }
+  ],
+  "cases": [
+    {
+      "name": "One hold",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "a",
+            2,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held"
+        ],
+        "available": 3,
+        "version": 1
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Two workers",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "a",
+            1,
+            0
+          ],
+          [
+            "b",
+            2,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "stale"
+        ],
+        "available": 4,
+        "version": 1
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Bulk release",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "a",
+            4,
+            0
+          ],
+          [
+            "a"
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "released"
+        ],
+        "available": 5,
+        "version": 2
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Replay after release",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "a",
+            1,
+            0
+          ],
+          [
+            "a"
+          ],
+          [
+            "a",
+            1,
+            2
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "released",
+          "replay"
+        ],
+        "available": 5,
+        "version": 2
+      },
+      "hidden": false,
+      "preserve": false
+    },
+    {
+      "name": "Out of stock",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "z",
+            8,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "insufficient"
+        ],
+        "available": 5,
+        "version": 0
+      },
+      "hidden": false,
+      "preserve": true
+    },
+    {
+      "name": "Drain stock",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "c",
+            5,
+            0
+          ],
+          [
+            "d",
+            1,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "insufficient"
+        ],
+        "available": 0,
+        "version": 1
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Stale after release",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "a",
+            3,
+            0
+          ],
+          [
+            "a"
+          ],
+          [
+            "b",
+            4,
+            1
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "released",
+          "stale"
+        ],
+        "available": 5,
+        "version": 2
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Double release",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "x",
+            2,
+            0
+          ],
+          [
+            "x"
+          ],
+          [
+            "x"
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "released",
+          "ignored"
+        ],
+        "available": 5,
+        "version": 2
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Duplicate ID",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "x",
+            3,
+            0
+          ],
+          [
+            "x",
+            3,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "replay"
+        ],
+        "available": 2,
+        "version": 1
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Retried client",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "x",
+            2,
+            0
+          ],
+          [
+            "x"
+          ],
+          [
+            "x",
+            2,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "released",
+          "replay"
+        ],
+        "available": 5,
+        "version": 2
+      },
+      "hidden": true,
+      "preserve": false
+    },
+    {
+      "name": "Unknown release",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "y"
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "ignored"
+        ],
+        "available": 5,
+        "version": 0
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Zero units",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "x",
+            0,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "invalid"
+        ],
+        "available": 5,
+        "version": 0
+      },
+      "hidden": true,
+      "preserve": true
+    },
+    {
+      "name": "Worker race",
+      "input": {
+        "available": 5,
+        "commands": [
+          [
+            "x",
+            5,
+            0
+          ],
+          [
+            "y",
+            5,
+            0
+          ]
+        ]
+      },
+      "expected": {
+        "results": [
+          "held",
+          "stale"
+        ],
+        "available": 0,
+        "version": 1
+      },
+      "hidden": true,
+      "preserve": false
+    }
+  ]
+}

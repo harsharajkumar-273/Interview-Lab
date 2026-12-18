@@ -1,0 +1,52 @@
+{
+  "id": "behavioral-conflict-and-ownership",
+  "round": "behavioral",
+  "title": "Behavioral: Conflict, Ownership and Disagreeing Upward",
+  "subtitle": "Leadership-principle style probing on the two stories candidates fumble most",
+  "difficulty": "L4",
+  "timeBudgetMin": 35,
+  "languages": [],
+  "tags": ["behavioral", "leadership", "conflict", "ownership"],
+  "companies": ["Amazon", "Meta", "Google"],
+  "accent": "behavioral",
+  "brief": "A structured behavioural round on disagreement, ownership and failure. Every answer needs a specific situation, your personal decision, and a measurable result — vague 'we' answers get pushed until they are concrete.",
+  "visibleCases": 0,
+  "hints": [
+    "Pick one real situation and tell it as a story. Time, place, who disagreed, what you decided.",
+    "Say what YOU decided, not what the team did. Interviewers are listening for your individual judgement.",
+    "If your story has no number in the result, find one: latency, cost, deadline, users, incident minutes.",
+    "End with what you would do differently. A story with no hindsight reads as no learning."
+  ],
+  "followUps": [
+    "Who disagreed with you, and what was their strongest argument?",
+    "What would have happened if you had been wrong?",
+    "What did you do that a less experienced engineer would not have done?",
+    "Which part of that was luck rather than judgement?",
+    "What did you change about how you work afterwards?"
+  ],
+  "evaluationFocus": [
+    "Uses specific situations with real detail rather than generalities",
+    "Shows individual decision-making and accepts accountability",
+    "Names a measurable result and separates impact from effort",
+    "Engages honestly with the counter-argument instead of strawmanning it",
+    "Demonstrates learning that changed later behaviour"
+  ],
+  "clarifications": [
+    {
+      "q": "How long should answers be?",
+      "a": "Ninety seconds to two minutes per story. Enough detail to be credible, short enough to leave room for follow-ups."
+    },
+    {
+      "q": "Can I use examples from university projects?",
+      "a": "Only if you had real ownership and real stakes. Work experience, internships, open source and competitions all count."
+    },
+    {
+      "q": "What if I cannot share details due to confidentiality?",
+      "a": "Generalise the domain, keep the structure and the numbers. Say clearly that you are generalising."
+    },
+    {
+      "q": "Should I use STAR?",
+      "a": "Use it as scaffolding, not a script. Situation, your task, your action, the result - then stop and let me probe."
+    }
+  ]
+}

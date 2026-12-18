@@ -1,0 +1,100 @@
+[
+  {
+    "name": "Open slot",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/rooms/R24/bookings",
+          "body": {
+            "start": "09:00",
+            "minutes": 30
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "startMinute": 540,
+          "endMinute": 570
+        }
+      }
+    ]
+  },
+  {
+    "name": "Overlapping half-hour",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/rooms/R11/bookings",
+          "body": {
+            "start": "10:15",
+            "minutes": 30
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 409,
+        "body": {
+          "error": "room busy"
+        }
+      }
+    ]
+  },
+  {
+    "name": "One hour immediately after",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/rooms/R11/bookings",
+          "body": {
+            "start": "10:30",
+            "minutes": 60
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 200,
+        "body": {
+          "startMinute": 630
+        }
+      }
+    ]
+  },
+  {
+    "name": "Noon label",
+    "input": {
+      "view": {
+        "startMinute": 720
+      }
+    },
+    "expected": "12:00 PM"
+  },
+  {
+    "name": "After closing",
+    "input": {
+      "requests": [
+        {
+          "path": "/api/rooms/R12/bookings",
+          "body": {
+            "start": "17:45",
+            "minutes": 30
+          }
+        }
+      ]
+    },
+    "expected": [
+      {
+        "status": 400,
+        "body": {
+          "error": "outside calendar rules"
+        }
+      }
+    ]
+  }
+]

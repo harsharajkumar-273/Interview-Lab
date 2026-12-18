@@ -1,0 +1,60 @@
+{
+  "id": "url-shortener",
+  "round": "design",
+  "title": "Design a URL Shortener That Survives a Hot Link",
+  "subtitle": "The classic warm-up — with a celebrity-link twist and a real capacity budget",
+  "difficulty": "L4",
+  "timeBudgetMin": 45,
+  "languages": [],
+  "tags": ["system-design", "capacity-math", "caching", "hashing"],
+  "companies": ["Meta", "Google", "Amazon"],
+  "accent": "capacity",
+  "brief": "Design a URL shortener that maps long URLs to short codes and redirects at massive read scale. You will be pushed on code generation strategy, cache design, hot-key behaviour and analytics, with numbers you have to defend.",
+  "visibleCases": 0,
+  "hints": [
+    "Start by writing the two APIs and the read/write ratio - every later decision hangs off that ratio.",
+    "Think about what a redirect actually needs at p99: one lookup, one cache hit, one 302. Anything more is on the slow path.",
+    "Separate 'unique short code' from 'random short code'. Collisions, retries and idempotency all follow from that choice.",
+    "A hot link is a cache problem, not a database problem. Say what protects the storage tier."
+  ],
+  "followUps": [
+    "Design out the collision path: what happens when two concurrent writes generate the same code?",
+    "A single link gets 500k requests per second. Walk me through what breaks first, in order.",
+    "How do you expire links, and how do you avoid a thundering herd when a popular link expires?",
+    "How would you support custom vanity codes without letting users hijack someone else's code?",
+    "What does your analytics pipeline record, and how do you keep it off the redirect's critical path?"
+  ],
+  "evaluationFocus": [
+    "Converts product requirements into explicit functional/non-functional requirements before drawing boxes",
+    "Does capacity math out loud with stated assumptions and sanity-checks the order of magnitude",
+    "Chooses a code generation strategy and defends collision handling and idempotency",
+    "Names the consistency guarantee for the mapping and what a stale read costs",
+    "Explains how a hot key degrades and what protects the storage tier"
+  ],
+  "clarifications": [
+    {
+      "q": "What is the read/write ratio and total volume?",
+      "a": "Assume 100M new links per month and 100x more redirects than creations. Do the per-second math yourself and state your assumptions."
+    },
+    {
+      "q": "How long do links live?",
+      "a": "Default 5 years, with optional expiry. Expiry should be cheap to check on the read path."
+    },
+    {
+      "q": "Do short codes have to be guess-resistant?",
+      "a": "Unlisted links should not be enumerable. Public links are fine to be short and sequential-looking. Make the tradeoff explicit."
+    },
+    {
+      "q": "What consistency do you need on the redirect path?",
+      "a": "Eventual consistency within a second is fine for reads; a link that was just created must resolve on the creator's own client (read-your-writes)."
+    },
+    {
+      "q": "Is analytics required?",
+      "a": "Click counts are a product requirement, but they must never add latency to the redirect. Design the boundary."
+    },
+    {
+      "q": "Where does the system run?",
+      "a": "One cloud region plus a read replica in a second region. Say what changes if you need multi-region writes."
+    }
+  ]
+}
